@@ -73,6 +73,10 @@ abstract class Cubari :
             response.close()
             throw IOException("Private image gateway rejected the access key. Check it in the Cubari extension settings.")
         }
+        if (response.code == 503 && isPrivateGatewayImage(request.url)) {
+            response.close()
+            throw IOException("Private image gateway is busy preparing pages. Retry in a few seconds.")
+        }
         response
     }
 
@@ -90,7 +94,7 @@ abstract class Cubari :
         return url.isHttps &&
             url.host.equals(gateway.host, ignoreCase = true) &&
             url.port == gateway.port &&
-            url.encodedPath.startsWith("/img/")
+            (url.encodedPath.startsWith("/img/") || DOCUMENT_PAGE_PATH.matches(url.encodedPath))
     }
 
     private fun isGithubHost(host: String): Boolean {
@@ -529,6 +533,9 @@ abstract class Cubari :
         private const val CUBARI_PROXY_PREFIX = "cubari://proxy/"
         private const val PREF_GITHUB_TOKEN = "cubari_github_token"
         private const val PREF_ENFORCE_LANGUAGE = "cubari_enforce_language"
+
+        // Archive and PDF pages hosted by Facaccimo: /doc/<16-char id>/<page>.
+        private val DOCUMENT_PAGE_PATH = Regex("^/doc/[A-Za-z0-9_-]{16}/[0-9]{1,6}$")
         private const val PREF_GATEWAY_URL = "cubari_private_gateway_url"
         private const val PREF_GATEWAY_KEY = "cubari_private_gateway_key"
         // KNS
