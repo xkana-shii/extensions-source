@@ -1,6 +1,6 @@
 package eu.kanade.tachiyomi.extension.all.lezhin
 
-import eu.kanade.tachiyomi.source.model.SManga
+import keiyoushi.source.model.SManga
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -24,7 +24,7 @@ class LezhinContentDto(
     fun toSManga(languagePath: String) = SManga.create().apply {
         url = "/$languagePath/comic/$alias"
         title = this@LezhinContentDto.title.trim()
-        thumbnail_url = getCoverUrl()
+        thumbnailUrl = getCoverUrl()
 
         val authors = artists
             .filter {

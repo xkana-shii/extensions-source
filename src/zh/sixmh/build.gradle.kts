@@ -7,8 +7,7 @@ plugins {
 keiyoushi {
     name = "6Manhua"
     versionCode = 1
-    contentWarning = ContentWarning.NSFW // or MIXED, please confirm
-    libVersion = "1.6"
+    contentWarning = ContentWarning.MIXED
     theme = "mccms"
 
     source {

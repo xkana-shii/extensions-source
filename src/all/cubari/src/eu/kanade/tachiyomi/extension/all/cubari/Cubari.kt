@@ -10,15 +10,15 @@ import androidx.preference.SwitchPreferenceCompat
 import eu.kanade.tachiyomi.AppInfo
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.model.FilterList
-import eu.kanade.tachiyomi.source.model.MangasPage
-import eu.kanade.tachiyomi.source.model.Page
-import eu.kanade.tachiyomi.source.model.SChapter
-import eu.kanade.tachiyomi.source.model.SManga
 import keiyoushi.annotation.Source
 import keiyoushi.network.Fetch
 import keiyoushi.network.get
 import keiyoushi.source.KeiSource
-import keiyoushi.source.SMangaUpdate
+import keiyoushi.source.model.MangasPage
+import keiyoushi.source.model.Page
+import keiyoushi.source.model.SChapter
+import keiyoushi.source.model.SManga
+import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.getPreferencesLazy
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.runWebView
@@ -126,9 +126,9 @@ abstract class Cubari :
         loadUrl("$baseUrl/")
     }.parseAs()
 
-    override suspend fun getLatestUpdates(page: Int): MangasPage = parseMangaList(fetchHistory(), SortType.UNPINNED)
+    override suspend fun getLatestMangaList(page: Int): MangasPage = parseMangaList(fetchHistory(), SortType.UNPINNED)
 
-    override suspend fun getPopularManga(page: Int): MangasPage = parseMangaList(fetchHistory(), SortType.PINNED)
+    override suspend fun getPopularMangaList(page: Int): MangasPage = parseMangaList(fetchHistory(), SortType.PINNED)
 
     private fun seriesApiUrl(url: String): String {
         val urlComponents = url.split("/")
@@ -138,7 +138,7 @@ abstract class Cubari :
         return "$baseUrl/read/api/$source/series/$slug/"
     }
 
-    override suspend fun fetchMangaUpdate(
+    override suspend fun getMangaUpdate(
         manga: SManga,
         chapters: List<SChapter>,
         fetchDetails: Boolean,
@@ -175,13 +175,13 @@ abstract class Cubari :
         val groupMap = series.groups.entries.associateBy({ it.value.ifEmpty { "default" } }, { it.key })
         val chapterScanlator = chapter.scanlator ?: "default" // workaround for "" as group causing NullPointerException (#13772)
 
-        // prevent NullPointerException when chapters.key is 084 and chapter.chapter_number is 84
+        // prevent NullPointerException when chapters.key is 084 and chapter.chapterNumber is 84
         val chapters = series.chapters.mapKeys {
             it.key.replace(Regex("^0+(?!$)"), "")
         }
 
-        val chapterDto = chapters[chapter.chapter_number.toString()]
-            ?: chapters[chapter.chapter_number.toInt().toString()]!!
+        val chapterDto = chapters[chapter.chapterNumber.toString()]
+            ?: chapters[chapter.chapterNumber.toInt().toString()]!!
 
         val pages = chapterDto.groups[groupMap[chapterScanlator]]!! as JsonArray
 
@@ -357,7 +357,7 @@ abstract class Cubari :
                             append("\n\n").append(descField)
                         }
                     }
-                    thumbnail_url = json.cover.orEmpty()
+                    thumbnailUrl = json.cover.orEmpty()
                 }
             }.getOrNull()
         }
@@ -430,9 +430,9 @@ abstract class Cubari :
 
                 SChapter.create().apply {
                     scanlator = series.groups[groupNum]?.ifEmpty { null }
-                    chapter_number = chapterNum.toFloatOrNull() ?: -1f
+                    chapterNumber = chapterNum.toFloatOrNull() ?: -1f
 
-                    date_upload = if (releaseDate != null) {
+                    dateUpload = if (releaseDate != null) {
                         releaseDate.double.toLong() * 1000
                     } else {
                         0L
@@ -453,7 +453,7 @@ abstract class Cubari :
             }
         }
 
-        return chapterList.sortedByDescending { it.chapter_number }
+        return chapterList.sortedByDescending { it.chapterNumber }
     }
 
     private fun parseMangaList(payload: List<HistoryEntryDto>, sortType: SortType): MangasPage {

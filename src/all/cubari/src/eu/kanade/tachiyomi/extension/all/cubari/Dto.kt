@@ -1,7 +1,7 @@
 
 package eu.kanade.tachiyomi.extension.all.cubari
 
-import eu.kanade.tachiyomi.source.model.SManga
+import keiyoushi.source.model.SManga
 import keiyoushi.utils.string
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -104,18 +104,18 @@ private fun createManga(
     } ?: ""
 
     status = when {
-        description?.contains("Status: Completed", ignoreCase = true) == true -> SManga.COMPLETED
-        description?.contains("Status: Ongoing", ignoreCase = true) == true -> SManga.ONGOING
-        description?.contains("Status: Licensed", ignoreCase = true) == true -> SManga.LICENSED
-        description?.contains("Status: Publishing Finished", ignoreCase = true) == true -> SManga.PUBLISHING_FINISHED
-        description?.contains("Status: Cancelled", ignoreCase = true) == true -> SManga.CANCELLED
-        description?.contains("Status: On Hiatus", ignoreCase = true) == true -> SManga.ON_HIATUS
-        else -> SManga.UNKNOWN
+        description?.contains("Status: Completed", ignoreCase = true) == true -> SManga.Status.COMPLETED
+        description?.contains("Status: Ongoing", ignoreCase = true) == true -> SManga.Status.ONGOING
+        description?.contains("Status: Licensed", ignoreCase = true) == true -> SManga.Status.LICENSED
+        description?.contains("Status: Publishing Finished", ignoreCase = true) == true -> SManga.Status.PUBLISHING_FINISHED
+        description?.contains("Status: Cancelled", ignoreCase = true) == true -> SManga.Status.CANCELLED
+        description?.contains("Status: On Hiatus", ignoreCase = true) == true -> SManga.Status.ON_HIATUS
+        else -> SManga.Status.UNKNOWN
     }
     // KNS
 
     this.url = url
-    thumbnail_url = cover
+    thumbnailUrl = cover
 }
 
 // Status line some gists write next to the "Tags: " one

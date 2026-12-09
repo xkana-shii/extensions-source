@@ -1,8 +1,8 @@
 package eu.kanade.tachiyomi.extension.es.catharsisworld
 
-import eu.kanade.tachiyomi.multisrc.catharsis.TilePlan
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonPrimitive
 
 // The chapter loader's encrypted field
 @Serializable
@@ -12,22 +12,25 @@ class ReaderDataDto(
 )
 
 @Serializable
-class HeartbeatRequest(
-    @SerialName("h") private val heartbeat: String,
+class TurnstileSystemDto(
+    @SerialName("turnstile_sitekey") val turnstileSitekey: String,
 )
 
 @Serializable
-class HeartbeatDto(
-    @SerialName("l") val liveToken: String,
+class SyncSessionRequest(
+    @SerialName("cid") private val chapterId: Long,
+    @SerialName("t") private val time: Long,
+    @SerialName("v") private val version: Int,
 )
 
-// What the reader's tile plan function returns
+// What the site's reader reports every 20 s while a chapter is open
 @Serializable
-class TilePlanDto(
-    @SerialName("X") val cols: List<Int>,
-    @SerialName("Y") val rows: List<Int>,
-    val colPerm: List<Int>,
-    val rowPerm: List<Int>,
+class PresenceRequest(
+    private val path: String,
+    private val title: String,
+    private val device: String,
+    private val guestId: String,
+    private val totalPages: Int?,
+    private val mangaTitle: String?,
+    private val chapterNum: JsonPrimitive?,
 )
-
-fun TilePlanDto.toTilePlan() = TilePlan(cols.toIntArray(), rows.toIntArray(), colPerm.toIntArray(), rowPerm.toIntArray())

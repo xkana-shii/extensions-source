@@ -1,9 +1,12 @@
 package eu.kanade.tachiyomi.extension.all.mangafire
 
-import eu.kanade.tachiyomi.source.model.SChapter
-import eu.kanade.tachiyomi.source.model.SManga
+import keiyoushi.source.model.SChapter
+import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.string
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import org.jsoup.Jsoup
 
 @Serializable
@@ -34,7 +37,7 @@ class MangaDto(
     fun toSManga() = SManga.create().apply {
         url = "/title/$hid${slug?.let { "-$it" } ?: ""}"
         title = this@MangaDto.title
-        thumbnail_url = poster?.large ?: poster?.medium ?: poster?.small
+        thumbnailUrl = poster?.large ?: poster?.medium ?: poster?.small
     }
 }
 
@@ -59,33 +62,34 @@ class MangaDetailsDto(
     private val rating: Float? = null,
     private val ratingCount: Int? = null,
     private val altTitles: List<String>? = null,
-    private val links: Map<String, String>? = null,
+    // Object of site links, or an empty array when the title has none
+    private val links: JsonElement? = null,
 ) {
     fun toSManga() = SManga.create().apply {
         url = "/title/$hid${slug?.let { "-$it" } ?: ""}"
         title = this@MangaDetailsDto.title
-        thumbnail_url = poster?.large ?: poster?.medium ?: poster?.small
+        thumbnailUrl = poster?.large ?: poster?.medium ?: poster?.small
         author = authors?.joinToString { it.title }
         artist = artists?.joinToString { it.title }
         description = MarkdownDescription.Builder()
-            .rating(rating?.takeIf { (ratingCount ?: 0) > 0 }, votes = ratingCount)
+            .rating(this@MangaDetailsDto.rating?.takeIf { (ratingCount ?: 0) > 0 }, votes = ratingCount)
             .info(year?.toString())
             .description(synopsisHtml?.let { Jsoup.parseBodyFragment(it).body() })
-            .altTitles(altTitles.orEmpty())
-            .links(links.orEmpty().mapNotNull { (key, url) -> LINK_NAMES[key]?.let { it to url } })
+            .altTitles(this@MangaDetailsDto.altTitles.orEmpty())
+            .links((links as? JsonObject).orEmpty().mapNotNull { (key, url) -> LINK_NAMES[key]?.let { it to url.string } })
             .build()
         genre = buildList {
             type?.replaceFirstChar { it.uppercase() }?.let { add(it) }
-            genres?.forEach { add(it.title) }
+            this@MangaDetailsDto.genres?.forEach { add(it.title) }
             demographics?.forEach { add(it.title) }
             themes?.forEach { add(it.title) }
         }.joinToString()
         status = when (this@MangaDetailsDto.status?.lowercase()) {
-            "releasing" -> SManga.ONGOING
-            "finished" -> SManga.COMPLETED
-            "on_hiatus" -> SManga.ON_HIATUS
-            "discontinued" -> SManga.CANCELLED
-            else -> SManga.UNKNOWN
+            "releasing" -> SManga.Status.ONGOING
+            "finished" -> SManga.Status.COMPLETED
+            "on_hiatus" -> SManga.Status.ON_HIATUS
+            "discontinued" -> SManga.Status.CANCELLED
+            else -> SManga.Status.UNKNOWN
         }
     }
 
@@ -115,9 +119,9 @@ class VolumeDto(
 ) {
     fun toSChapter(mangaUrl: String): SChapter = SChapter.create().apply {
         url = "$mangaUrl/volume/$id"
-        chapter_number = number.toFloat()
+        chapterNumber = this@VolumeDto.number.toFloat()
         name = buildString {
-            append("Vol. $number")
+            append("Vol. ${this@VolumeDto.number}")
             if (!this@VolumeDto.name.isNullOrBlank()) {
                 append(" - ")
                 append(this@VolumeDto.name)
@@ -135,9 +139,9 @@ class ChapterDto(
     private val type: String? = null,
 ) {
     fun toSChapter(mangaUrl: String, langCode: String): SChapter = SChapter.create().apply {
-        val numberText = number.toString().removeSuffix(".0")
+        val numberText = this@ChapterDto.number.toString().removeSuffix(".0")
         url = "$mangaUrl/$id-chapter-$numberText-$langCode"
-        chapter_number = number
+        chapterNumber = this@ChapterDto.number
         name = buildString {
             append("Ch. $numberText")
             if (!this@ChapterDto.name.isNullOrBlank()) {
@@ -146,7 +150,7 @@ class ChapterDto(
             }
         }
         scanlator = type
-        createdAt?.let { date_upload = it * 1000 }
+        createdAt?.let { dateUpload = it * 1000 }
     }
 }
 

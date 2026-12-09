@@ -1,54 +1,74 @@
 package eu.kanade.tachiyomi.extension.es.catharsisworld
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
+import android.os.Build
 import android.util.LruCache
+import androidx.preference.ListPreference
+import androidx.preference.PreferenceScreen
 import eu.kanade.tachiyomi.multisrc.catharsis.Catharsis
+import eu.kanade.tachiyomi.multisrc.catharsis.LiveRequest
+import eu.kanade.tachiyomi.multisrc.catharsis.LiveTokenDto
 import eu.kanade.tachiyomi.multisrc.catharsis.MangaDto
-import eu.kanade.tachiyomi.multisrc.catharsis.ReaderPassDto
+import eu.kanade.tachiyomi.multisrc.catharsis.READER_CHANGED
 import eu.kanade.tachiyomi.multisrc.catharsis.ReaderPassRequest
-import eu.kanade.tachiyomi.multisrc.catharsis.descramble
+import eu.kanade.tachiyomi.multisrc.catharsis.ReaderSigner
 import eu.kanade.tachiyomi.network.HttpException
-import eu.kanade.tachiyomi.source.model.Page
-import eu.kanade.tachiyomi.source.model.SChapter
+import eu.kanade.tachiyomi.source.ConfigurableSource
 import keiyoushi.annotation.Source
 import keiyoushi.network.Fetch
 import keiyoushi.network.fetch
 import keiyoushi.network.get
 import keiyoushi.network.post
 import keiyoushi.network.rateLimit
+import keiyoushi.source.model.Page
+import keiyoushi.source.model.SChapter
 import keiyoushi.utils.asJsoup
+import keiyoushi.utils.attrOrNull
 import keiyoushi.utils.getIntOrNull
+import keiyoushi.utils.getPreferencesLazy
+import keiyoushi.utils.getTurnstileToken
 import keiyoushi.utils.intOrNull
+import keiyoushi.utils.longOrNull
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.stringOrNull
 import keiyoushi.utils.toJsonRequestBody
-import keiyoushi.utils.xor
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.Cookie
+import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
-import okhttp3.ResponseBody.Companion.asResponseBody
-import okio.Buffer
+import org.jsoup.nodes.Document
 import java.io.IOException
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 @Source
-abstract class CatharsisWorld : Catharsis() {
+abstract class CatharsisWorld :
+    Catharsis(),
+    ConfigurableSource {
+
+    private val preferences by getPreferencesLazy {
+        if (contains(OLD_HD_PREF)) {
+            edit()
+                .putString(QUALITY_PREF, if (getBoolean(OLD_HD_PREF, false)) "hd" else "hq")
+                .remove(OLD_HD_PREF)
+                .apply()
+        }
+        if (contains(OLD_WEBVIEW_PREF)) edit().remove(OLD_WEBVIEW_PREF).apply()
+    }
 
     override val apiUrl get() = "$baseUrl/api"
 
@@ -62,9 +82,28 @@ abstract class CatharsisWorld : Catharsis() {
 
     override fun mangaKey(manga: MangaDto) = manga.id.toString()
 
-    // Page budget the site allows a guest reader
-    override fun OkHttpClient.Builder.addReaderInterceptors(): OkHttpClient.Builder = addInterceptor(::pageInterceptor)
-        .rateLimit(2, 5.seconds) { it.encodedPath.startsWith("/lector/p/") }
+    // The site shows a Manga badge on series without a type
+    override val defaultType = "Manga"
+
+    // The app's User-Agent, which the extension's own requests send
+    @Volatile
+    private var appUserAgent = ""
+
+    override fun Headers.Builder.configureHeaders(): Headers.Builder {
+        appUserAgent = get("User-Agent").orEmpty()
+        return set("User-Agent", WEBVIEW_USER_AGENT)
+    }
+
+    private fun appUserAgentInterceptor(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        if (request.header("User-Agent") != WEBVIEW_USER_AGENT) return chain.proceed(request)
+        return chain.proceed(request.newBuilder().header("User-Agent", appUserAgent).build())
+    }
+
+    override fun OkHttpClient.Builder.addReaderInterceptors(): OkHttpClient.Builder = addInterceptor(::appUserAgentInterceptor)
+        .addInterceptor(::pageInterceptor)
+        // Page budget the site allows a guest reader
+        .rateLimit(3, 7500.milliseconds) { it.encodedPath.startsWith("/lector/p/") }
 
     override fun getChapterUrl(chapter: SChapter) = chapterPageUrl(chapter.url).toString()
 
@@ -81,21 +120,21 @@ abstract class CatharsisWorld : Catharsis() {
         }
     }
 
-    // The pass cookie from an earlier session
-    override fun storedReaderPass(): ReaderPassDto? = client.cookieJar.loadForRequest(baseUrl.toHttpUrl())
-        .firstOrNull { it.name == PASS_COOKIE }
-        ?.let { ReaderPassDto(it.value, it.expiresAt) }
-
-    // The pass is the cookie this call sets
-    override suspend fun redeemReaderPass(capToken: String, sitekey: String, fetch: Fetch): ReaderPassDto {
-        val url = baseUrl.toHttpUrl().newBuilder()
-            .addPathSegments("lector/pase")
-            .build()
-        val response = client.post(url, fetch, ReaderPassRequest(capToken, sitekey).toJsonRequestBody(), ensureSuccess = false)
+    // The cw_rp cookie /lector/pase sets for a solved Turnstile; caller holds sessionMutex
+    private suspend fun turnstilePass(chapterPage: HttpUrl, fetch: Fetch, renew: Boolean) {
+        if (!renew && passCookie() != null) return
+        val system = client.get("$apiUrl/system", apiHeaders, fetch).parseAs<TurnstileSystemDto>()
+        val token = getTurnstileToken(chapterPage.toString(), system.turnstileSitekey, appUserAgent, action = "reader")
+        client.post("$baseUrl/lector/pase", fetch, ReaderPassRequest(token, system.turnstileSitekey).toJsonRequestBody(), ensureSuccess = false)
             .ensureSiteSuccess()
-        val cookie = Cookie.parseAll(response.request.url, response.headers).first { it.name == PASS_COOKIE }
-        response.close()
-        return ReaderPassDto(cookie.value, cookie.expiresAt)
+            .close()
+        passCookie() ?: throw Exception(PASS_REFUSED)
+    }
+
+    private fun passCookie(): Cookie? {
+        val now = Clock.System.now().toEpochMilliseconds()
+        return client.cookieJar.loadForRequest(baseUrl.toHttpUrl())
+            .firstOrNull { it.name == PASS_COOKIE && it.expiresAt > now + 1.minutes.inWholeMilliseconds }
     }
 
     // Page image: the chapter's page token, signed, with the heartbeat's live token
@@ -106,13 +145,17 @@ abstract class CatharsisWorld : Catharsis() {
         val pageIndex = request.url.queryParameter("page")!!.toInt()
         return try {
             val session = runBlocking { chapterSession(chapterUrl) }
-            if (session.passRefused) throw Exception(PASS_REFUSED)
-            fetchPage(chain, request, session, pageIndex)
+            session.failure?.let { throw it }
+            synchronized(session) { fetchPage(chain, request, session, pageIndex) }
                 ?: runBlocking { chapterSession(chapterUrl, rejected = session) }.let { reopened ->
-                    fetchPage(chain, request, reopened, pageIndex) ?: run {
-                        if (!reopened.passSpent) throw HttpException(401)
-                        reopened.passRefused = true
-                        throw Exception(PASS_REFUSED)
+                    synchronized(reopened) { fetchPage(chain, request, reopened, pageIndex) } ?: run {
+                        val error = when {
+                            reopened.passSpent -> Exception(PASS_REFUSED)
+                            reopened.passExpired -> Exception(PASS_EXPIRED)
+                            else -> IOException(READER_CHANGED)
+                        }
+                        reopened.failure = error
+                        throw error
                     }
                 }
         } catch (e: Exception) {
@@ -120,46 +163,28 @@ abstract class CatharsisWorld : Catharsis() {
         }
     }
 
-    private fun Response.descrambled(secret: ReaderSecret, scrambleKey: String, gutter: Int): Response {
-        val image = Buffer()
-        body.source().use(image::writeAll)
-        val bitmap = BitmapFactory.decodeStream(image.peek().inputStream())
-        // The site's reader draws pages under 200 px as they come
-        if (bitmap == null || bitmap.width < 200 || bitmap.height < 200) {
-            bitmap?.recycle()
-            return newBuilder()
-                .body(image.asResponseBody(body.contentType(), image.size))
-                .build()
-        }
-        val descrambled = descramble(bitmap, gutter) { width, height -> secret.tilePlan(scrambleKey, width, height) }
-        bitmap.recycle()
-        val out = Buffer()
-        descrambled.compress(Bitmap.CompressFormat.JPEG, 90, out.outputStream())
-        descrambled.recycle()
-        return newBuilder()
-            .body(out.asResponseBody("image/jpeg".toMediaType(), out.size))
-            .build()
-    }
-
-    // The page as the site's reader draws it; null when the site wants a new reader pass
+    // The page as the site's reader draws it; null when the site wants a new reader pass.
+    // Callers hold the session's lock, so each request carries the newest live token
     private fun fetchPage(chain: Interceptor.Chain, request: Request, session: ChapterSession, pageIndex: Int): Response? {
         val token = session.pageTokens[pageIndex]
         val url = baseUrl.toHttpUrl().newBuilder()
             .addPathSegments("lector/p")
             .addPathSegment(token)
-            .addQueryParameter("q", "hq")
+            .addQueryParameter("q", preferences.getString(QUALITY_PREF, QUALITY_DEFAULT))
             .build()
         var liveRetried = false
         var waited = 0L
         while (true) {
             val liveToken = liveToken(chain, request, session) ?: return null
+            val signer = session.signer
+            val (proofName, proof) = signer.proof("p", token, Clock.System.now().toEpochMilliseconds())
             val pageRequest = request.newBuilder()
                 .url(url)
                 .fetch(session.fetch)
-                .header(session.secret.clientHeader, session.secret.clientValue)
-                .header(session.secret.signatureHeader, session.secret.signature("p", token))
+                .header(signer.buildName, signer.buildId)
+                .header(proofName, proof)
                 .header("X-Catharsis-Reader", "1")
-                .header(session.secret.liveHeader, liveToken)
+                .header(signer.liveName, liveToken)
                 .build()
             val response = chain.proceed(pageRequest)
             when (response.code) {
@@ -171,9 +196,16 @@ abstract class CatharsisWorld : Catharsis() {
                             liveRetried = true
                             session.liveToken = null
                         }
-                        // The site's other 403s refuse the client or its IP
+                        response.code == 403 && code == "READER_PASS_REQUIRED" -> {
+                            session.passSpent = true
+                            return null
+                        }
+                        code == "LOGIN_REQUIRED" -> runBlocking { loginRequired() }
                         response.code == 403 -> throw response.siteError(code)
-                        else -> return null
+                        else -> {
+                            if (response.code == 401) session.passExpired = true
+                            return null
+                        }
                     }
                 }
                 // Waits out READING_TOO_FAST like the site's reader
@@ -191,13 +223,7 @@ abstract class CatharsisWorld : Catharsis() {
                 }
                 else -> {
                     if (!response.isSuccessful) return response
-                    // Like the site's reader, a missing or invalid X-Page-Xor keeps the chapter's last one
-                    val xorKey = response.header("X-Page-Xor")?.toIntOrNull()?.takeIf { it in 1..255 } ?: session.xorKey
-                    session.xorKey = xorKey
-                    val plain = response.xor(xorKey)
-                    val scrambleKey = response.header("X-Page-Key") ?: return plain
-                    val gutter = response.header("X-Tile-Gutter")?.toIntOrNull()?.takeIf { it in 1..63 } ?: 0
-                    return plain.descrambled(session.secret, scrambleKey, gutter)
+                    return response.pageImage()
                 }
             }
         }
@@ -207,43 +233,68 @@ abstract class CatharsisWorld : Catharsis() {
     private fun liveToken(chain: Interceptor.Chain, request: Request, session: ChapterSession): String? = synchronized(session) {
         val now = Clock.System.now()
         session.liveToken?.takeIf { now - it.mintedAt < LIVE_REFRESH }?.let { return it.value }
+        val signer = session.signer
         val url = baseUrl.toHttpUrl().newBuilder()
             .addPathSegment("lector")
-            .addPathSegment(session.secret.heartbeatPath)
+            .addPathSegment(signer.livePath)
             .build()
+        val (proofName, proof) = signer.proof("v", session.heartbeat, now.toEpochMilliseconds())
         val heartbeat = request.newBuilder()
             .url(url)
-            .post(HeartbeatRequest(session.heartbeat).toJsonRequestBody())
+            .post(LiveRequest(session.heartbeat).toJsonRequestBody())
             .fetch(session.fetch)
-            .header(session.secret.clientHeader, session.secret.clientValue)
-            .header(session.secret.signatureHeader, session.secret.signature("v", session.heartbeat))
+            .header(signer.buildName, signer.buildId)
+            .header(proofName, proof)
             .build()
         val response = chain.proceed(heartbeat)
-        if (response.code == 401) {
+        // 401: the pass expired; 404: the heartbeat path of an older reader build
+        if (response.code == 401 || response.code == 404) {
             response.close()
+            if (response.code == 401) session.passSpent = true
             return null
         }
-        val liveToken = response.ensureSiteSuccess().parseAs<HeartbeatDto>().liveToken
+        val liveToken = response.ensureSiteSuccess().parseAs<LiveTokenDto>().token
         session.liveToken = LiveToken(liveToken, now)
+        val presence = request.newBuilder()
+            .url("$apiUrl/presence/heartbeat")
+            .post(session.presence.toJsonRequestBody())
+            .fetch(session.fetch)
+            .build()
+        chain.proceed(presence).close()
         liveToken
     }
+
+    private class ChapterLoad(val blob: String, val chapterId: Long, val seriesName: String?)
+
+    // The site's anonymous reader id, kept for the install
+    private val guestId: String
+        get() = preferences.getString(GUEST_ID_PREF, null) ?: run {
+            val random = (1..7).map { GUEST_ID_CHARS.random() }.joinToString("")
+            "GUEST-${Clock.System.now().toEpochMilliseconds().toString(36)}-$random"
+                .also { preferences.edit().putString(GUEST_ID_PREF, it).apply() }
+        }
+
+    private val syncHeaders get() = headersBuilder()
+        .set("X-Catharsis-Decoy", "client")
+        .build()
 
     private class LiveToken(val value: String, val mintedAt: Instant)
 
     private class ChapterSession(
-        val secret: ReaderSecret,
+        val signer: ReaderSigner,
         val pageTokens: List<String>,
         val heartbeat: String,
         val fetch: Fetch,
+        val presence: PresenceRequest,
     ) {
         @Volatile var liveToken: LiveToken? = null
 
-        @Volatile var xorKey = DEFAULT_XOR_KEY
-
         @Volatile var passSpent = false
 
-        // A renewed pass was spent too; the chapter's other pages fail without asking again
-        @Volatile var passRefused = false
+        @Volatile var passExpired = false
+
+        // Why the reopened session failed; the chapter's other pages fail with it without asking again
+        @Volatile var failure: Exception? = null
     }
 
     private class FailedOpen(val chapterUrl: String, val failedAt: Instant, val error: Exception)
@@ -252,14 +303,14 @@ abstract class CatharsisWorld : Catharsis() {
     private val chapterSessions = LruCache<String, ChapterSession>(10)
     private var failedOpen: FailedOpen? = null
 
-    // Session for pageInterceptor; a failed open replays for 10 s
+    // Session for pageInterceptor; a failed open replays for a minute
     private suspend fun chapterSession(chapterUrl: String, rejected: ChapterSession? = null): ChapterSession = sessionMutex.withLock {
         val now = Clock.System.now()
         chapterSessions[chapterUrl]
             ?.takeIf { it !== rejected }
             ?.let { return@withLock it }
         failedOpen
-            ?.takeIf { it.chapterUrl == chapterUrl && now - it.failedAt < 10.seconds }
+            ?.takeIf { it.chapterUrl == chapterUrl && now - it.failedAt < 1.minutes }
             ?.let { throw it.error }
         try {
             openChapter(chapterUrl, renewPass = rejected?.passSpent == true)
@@ -271,52 +322,83 @@ abstract class CatharsisWorld : Catharsis() {
 
     // Caller holds sessionMutex
     private suspend fun openChapter(chapterUrl: String, renewPass: Boolean = false): ChapterSession {
-        val fetch = Fetch.XHR.from(chapterPageUrl(chapterUrl))
-        val secret = readerSecret(chapterUrl)
-        readerPass(fetch, renew = renewPass)
-        val blob = loadChapter(chapterUrl, secret, fetch)
+        val chapterPage = chapterPageUrl(chapterUrl)
+        val fetch = Fetch.XHR.from(chapterPage)
+        if (renewPass) turnstilePass(chapterPage, fetch, renew = true)
+        // Like a page load, the chapter page carries its loader data; .data only after a new reader pass
+        val page = client.get(chapterPage, Fetch.DOCUMENT, ensureSuccess = false).ensureSiteSuccess()
+        val document = page.asJsoup()
+        val signer = readerSigner(document, chapterPage)
+        val arrival = PresenceRequest(chapterPage.encodedPath, "CATHARSIS", "mobile", guestId, null, null, null)
+        client.post("$apiUrl/presence/heartbeat", fetch, arrival.toJsonRequestBody()).close()
+        val load = loadChapter(document.loaderData(), page, signer)
             ?: run {
-                readerPass(fetch, renew = true)
-                loadChapter(chapterUrl, secret, fetch)
+                turnstilePass(chapterPage, fetch, renew = true)
+                val data = client.get(chapterPageUrl(chapterUrl, ".data"), fetch, ensureSuccess = false).ensureSiteSuccess()
+                loadChapter(data.parseAs<JsonArray>(), data, signer)
             }
-            ?: throw Exception("Reader verification failed")
-        val data = secret.decryptLoader(blob).parseAs<ReaderDataDto>()
-        val session = ChapterSession(secret, data.pageTokens, data.heartbeat, fetch)
+            ?: throw Exception("No se pudo verificar el lector; vuelve a abrir el capítulo")
+        val data = try {
+            signer.decryptLoader(load.blob).parseAs<ReaderDataDto>()
+        } catch (e: SerializationException) {
+            throw IOException(READER_CHANGED, e)
+        }
+        val (mangaId, number) = chapterUrl.split("/", limit = 2)
+        val presence = PresenceRequest(
+            path = chapterPage.encodedPath,
+            title = "CATHARSIS",
+            device = "mobile",
+            guestId = guestId,
+            totalPages = data.pageTokens.size,
+            mangaTitle = load.seriesName ?: mangaId,
+            chapterNum = JsonPrimitive(number.toBigDecimal()),
+        )
+        val session = ChapterSession(signer, data.pageTokens, data.heartbeat, fetch, presence)
+        client.post("$apiUrl/mangas/chapters/${load.chapterId}/sync-session", syncHeaders, fetch, SyncSessionRequest(load.chapterId, Clock.System.now().toEpochMilliseconds(), 2).toJsonRequestBody()).close()
+        client.post("$apiUrl/presence/heartbeat", fetch, presence.toJsonRequestBody()).close()
         chapterSessions.put(chapterUrl, session)
         failedOpen = null
         return session
     }
 
-    // The loader's encrypted reader data; null while it asks for a reader pass
-    private suspend fun loadChapter(chapterUrl: String, secret: ReaderSecret, fetch: Fetch): String? {
-        val response = client.get(chapterPageUrl(chapterUrl, ".data"), fetch, ensureSuccess = false).ensureSiteSuccess()
-        val stream = response.parseAs<JsonArray>()
+    // The chapter's loader data; null while it asks for a reader pass
+    private suspend fun loadChapter(stream: JsonArray, response: Response, signer: ReaderSigner): ChapterLoad? {
         val state = stream.turboStreamValue("state")?.stringOrNull
         when (state) {
             "captcha" -> return null
             "error" -> {
                 val status = stream.turboStreamValue("status")?.intOrNull
-                if (status == 401) throw Exception("This chapter requires login on the website")
-                throw response.siteError(stream.turboStreamValue("code")?.stringOrNull, status ?: response.code)
+                val code = stream.turboStreamValue("code")?.stringOrNull
+                if (status == 401 || code == "LOGIN_REQUIRED") loginRequired()
+                throw response.siteError(code, status ?: response.code)
             }
         }
-        val blob = stream.turboStreamValue(secret.loaderField)?.stringOrNull
-        if (blob == null && state == "ok") throw ReaderChangedException()
-        return blob ?: throw Exception("Chapter unavailable: $state")
+        // Novel chapters carry their text instead of page images
+        val contentType = stream.turboStreamValue("tipo_contenido")?.stringOrNull
+        if (state == "ok" && contentType != null && contentType != "imagenes") {
+            throw Exception("Este capítulo es solo texto; léelo en WebView")
+        }
+        val blob = stream.turboStreamValue(signer.loaderField)?.stringOrNull
+        if (blob == null && state == "ok") throw IOException(READER_CHANGED)
+        blob ?: throw Exception("Capítulo no disponible: $state; ábrelo en WebView")
+        val chapterId = stream.turboStreamValue("id")?.longOrNull ?: throw IOException(READER_CHANGED)
+        return ChapterLoad(blob, chapterId, stream.turboStreamValue("nombre")?.stringOrNull)
     }
 
-    private var readerSecret: Pair<String, ReaderSecret>? = null
-
-    // The secret of the reader build the chapter page loads, kept per bundle; caller holds sessionMutex
-    private suspend fun readerSecret(chapterUrl: String): ReaderSecret {
-        val chapterPage = chapterPageUrl(chapterUrl)
-        val bundleUrl = client.get(chapterPage, Fetch.DOCUMENT).asJsoup()
-            .selectFirst("link[rel=modulepreload][href*=/chapter-viewer-]")
-            ?.absUrl("href")
-            ?: throw ReaderChangedException()
-        readerSecret?.takeIf { it.first == bundleUrl }?.let { return it.second }
-        val bundle = client.get(bundleUrl, Fetch.SCRIPT.from(chapterPage)).body.string()
-        return ReaderSecret.fromBundle(bundle).also { readerSecret = bundleUrl to it }
+    // Signer of the reader build the chapter page loads, its bundle hash kept per bundle and seed; caller holds sessionMutex
+    private suspend fun readerSigner(document: Document, chapterPage: HttpUrl): ReaderSigner {
+        val bundleUrl = document.selectFirst("link[rel=modulepreload][href*=/chapter-viewer-]")?.absUrl("href")
+        val seed = document.getElementById("cw-reader-vault")?.attrOrNull("data-cw-seed")
+        if (bundleUrl == null || seed == null) throw IOException(READER_CHANGED)
+        val key = "$bundleUrl#$seed"
+        val bundleHash = preferences.getString(READER_HASH_PREF, null)
+            ?.takeIf { it.substringBeforeLast(' ') == key }
+            ?.substringAfterLast(' ')
+            ?: run {
+                val bundle = client.get(bundleUrl, Fetch.SCRIPT.from(chapterPage)).body.string()
+                ReaderSecret.bundleHash(bundle, seed).also { preferences.edit().putString(READER_HASH_PREF, "$key $it").apply() }
+            }
+        return ReaderSigner("cw", bundleHash, seed)
     }
 
     // "<manga id>/<number>" as the site's chapter page
@@ -330,6 +412,14 @@ abstract class CatharsisWorld : Catharsis() {
             .build()
     }
 
+    // The turbo-stream the page hands its loader in streamController.enqueue("...") calls
+    private fun Document.loaderData(): JsonArray {
+        val text = select("script").joinToString("") { script ->
+            ENQUEUE_REGEX.findAll(script.data()).joinToString("") { "\"${it.groupValues[1]}\"".parseAs<String>() }
+        }
+        return text.lineSequence().first().parseAs<JsonArray>()
+    }
+
     // React Router turbo-stream: a flat array whose objects map "_<index of a key>" to the index of its value;
     // negative indexes stand for null and other constants
     private fun JsonArray.turboStreamValue(key: String): JsonElement? {
@@ -339,12 +429,33 @@ abstract class CatharsisWorld : Catharsis() {
         return getOrNull(valueIndex)
     }
 
+    override fun setupPreferenceScreen(screen: PreferenceScreen) {
+        ListPreference(screen.context).apply {
+            key = QUALITY_PREF
+            title = "Calidad de imagen"
+            entries = arrayOf("Carga rápida", "Equilibrada", "Máxima calidad")
+            entryValues = arrayOf("sd", "hq", "hd")
+            setDefaultValue(QUALITY_DEFAULT)
+            summary = "%s"
+        }.also(screen::addPreference)
+    }
+
     companion object {
         private val PACE_WAIT = 2.minutes
         private val LIVE_REFRESH = 20.seconds
-        private const val DEFAULT_XOR_KEY = 67
         private const val PASS_COOKIE = "cw_rp"
-        private const val PASS_REFUSED = "The site refuses the reader pass"
+        private const val PASS_REFUSED = "El sitio rechazó el pase de lectura; vuelve a intentarlo en unos minutos"
+        private const val PASS_EXPIRED = "El pase de lectura caducó; vuelve a abrir el capítulo"
         private const val PAGE_HOST = "catharsisworld.invalid"
+        private const val FIREFOX_VERSION = 146
+        private val WEBVIEW_USER_AGENT = "Mozilla/5.0 (Android ${Build.VERSION.RELEASE}; Mobile; rv:$FIREFOX_VERSION.0) Gecko/$FIREFOX_VERSION.0 Firefox/$FIREFOX_VERSION.0"
+        private const val QUALITY_PREF = "image_quality"
+        private const val GUEST_ID_PREF = "guest_id"
+        private val ENQUEUE_REGEX = Regex("""streamController\.enqueue\("((?:[^"\\]++|\\.)*+)"\)""")
+        private const val GUEST_ID_CHARS = "0123456789abcdefghijklmnopqrstuvwxyz"
+        private const val QUALITY_DEFAULT = "hd"
+        private const val OLD_HD_PREF = "hd_quality"
+        private const val OLD_WEBVIEW_PREF = "webview_browser"
+        private const val READER_HASH_PREF = "reader_hash"
     }
 }

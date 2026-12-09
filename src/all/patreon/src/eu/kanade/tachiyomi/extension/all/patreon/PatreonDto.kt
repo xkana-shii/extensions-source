@@ -1,9 +1,9 @@
 
 package eu.kanade.tachiyomi.extension.all.patreon
 
-import eu.kanade.tachiyomi.source.model.Page
-import eu.kanade.tachiyomi.source.model.SChapter
-import eu.kanade.tachiyomi.source.model.SManga
+import keiyoushi.source.model.Page
+import keiyoushi.source.model.SChapter
+import keiyoushi.source.model.SManga
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -258,7 +258,7 @@ fun PatreonApiRoot.searchResults(baseUrl: String): List<SManga> {
             ?: attrs.obj("avatar_photo_image_urls")?.imageUrlsBest()
             ?: attrs.string("avatar_url")
             ?: attrs.string("image_url")
-            ?: attrs.string("thumbnail_url")
+            ?: attrs.string("thumbnailUrl")
             ?: attrs.string("cover_photo_url")
             ?: attrs.obj("image")?.string("url")
             ?: attrs.obj("avatar")?.string("url")
@@ -270,7 +270,7 @@ fun PatreonApiRoot.searchResults(baseUrl: String): List<SManga> {
             this.title = title
             author = username
             artist = username
-            thumbnail_url = thumbnail
+            thumbnailUrl = thumbnail
             this.description = description
             initialized = true
         }
@@ -287,7 +287,7 @@ fun PatreonResource.toSManga(
     title = attributes.name ?: fallbackName.ifBlank { "Patreon campaign $campaignId" }
     author = username
     artist = username
-    thumbnail_url = attributes.avatarPhotoUrl
+    thumbnailUrl = attributes.avatarPhotoUrl
         ?: attributes.avatarPhotoImageUrls.best()
         ?: attributes.avatarUrl
         ?: attributes.coverPhotoUrl
@@ -305,8 +305,8 @@ fun PatreonPost.toSChapter(
     val rawName = attributes.title?.takeIf { title -> title.isNotBlank() } ?: "Post $id"
     name = if (locked) "🔒 $rawName" else rawName
 
-    date_upload = attributes.publishedAt.parsePatreonDate()
-    chapter_number = -2f
+    dateUpload = attributes.publishedAt.parsePatreonDate()
+    chapterNumber = -2f
 }
 
 fun PatreonPost.isLocked(): Boolean = attributes.currentUserCanView == false

@@ -8,7 +8,6 @@ keiyoushi {
     name = "Cubari"
     versionCode = 4
     contentWarning = ContentWarning.SAFE
-    libVersion = "1.6"
 
     listOf("en", "ja", "ko", "zh", "all", "other").forEach {
         source {

@@ -8,16 +8,16 @@ import androidx.preference.ListPreference
 import androidx.preference.PreferenceScreen
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.model.FilterList
-import eu.kanade.tachiyomi.source.model.MangasPage
-import eu.kanade.tachiyomi.source.model.Page
-import eu.kanade.tachiyomi.source.model.SChapter
-import eu.kanade.tachiyomi.source.model.SManga
 import keiyoushi.annotation.Source
 import keiyoushi.network.Fetch
 import keiyoushi.network.get
 import keiyoushi.network.post
 import keiyoushi.source.KeiSource
-import keiyoushi.source.SMangaUpdate
+import keiyoushi.source.model.MangasPage
+import keiyoushi.source.model.Page
+import keiyoushi.source.model.SChapter
+import keiyoushi.source.model.SManga
+import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.extractNextJs
 import keiyoushi.utils.getPreferencesLazy
 import keiyoushi.utils.parseAs
@@ -165,7 +165,7 @@ abstract class Lezhin :
 
     // ============================= Popular ==============================
 
-    override suspend fun getPopularManga(
+    override suspend fun getPopularMangaList(
         page: Int,
     ): MangasPage {
         val perPage = 500
@@ -212,7 +212,7 @@ abstract class Lezhin :
 
     // ============================== Latest ===============================
 
-    override suspend fun getLatestUpdates(
+    override suspend fun getLatestMangaList(
         page: Int,
     ): MangasPage {
         if (page > 1) {
@@ -287,7 +287,7 @@ abstract class Lezhin :
                                     alias = alias,
                                 )
 
-                            thumbnail_url =
+                            thumbnailUrl =
                                 extractCardCover(
                                     anchor,
                                 )
@@ -515,7 +515,7 @@ abstract class Lezhin :
             selectedIds.isEmpty() &&
             selectedNames.isEmpty()
         ) {
-            return getPopularManga(
+            return getPopularMangaList(
                 page,
             )
         }
@@ -769,7 +769,7 @@ abstract class Lezhin :
 
     // ======================== Details + Chapters =========================
 
-    override suspend fun fetchMangaUpdate(
+    override suspend fun getMangaUpdate(
         manga: SManga,
         chapters: List<SChapter>,
         fetchDetails: Boolean,
@@ -1089,7 +1089,7 @@ abstract class Lezhin :
                     pageText.contains(
                         "완결",
                     ) -> {
-                    SManga.COMPLETED
+                    SManga.Status.COMPLETED
                 }
 
                 pageText.contains(
@@ -1099,7 +1099,7 @@ abstract class Lezhin :
                     pageText.contains(
                         "신작",
                     ) -> {
-                    SManga.ONGOING
+                    SManga.Status.ONGOING
                 }
 
                 else -> {
@@ -1111,9 +1111,9 @@ abstract class Lezhin :
             normalizeCoverUrl(
                 url =
                 selectedCover
-                    ?: manga.thumbnail_url,
+                    ?: manga.thumbnailUrl,
                 fallbackUrl =
-                manga.thumbnail_url,
+                manga.thumbnailUrl,
             )
 
         return SManga
@@ -1173,9 +1173,9 @@ abstract class Lezhin :
                 this.status =
                     status
 
-                thumbnail_url =
+                thumbnailUrl =
                     normalizedCover
-                        ?: manga.thumbnail_url
+                        ?: manga.thumbnailUrl
             }
     }
 
@@ -1385,7 +1385,7 @@ abstract class Lezhin :
                                     )
                                 )
                                 ?.let {
-                                    chapter_number =
+                                    chapterNumber =
                                         it
                                 }
                         }
@@ -1466,7 +1466,7 @@ abstract class Lezhin :
                                 )
                             )
                             ?.let {
-                                chapter_number =
+                                chapterNumber =
                                     it
                             }
                     }

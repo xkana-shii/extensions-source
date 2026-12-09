@@ -1,39 +1,33 @@
-
 package eu.kanade.tachiyomi.extension.en.mangago
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.Rect
 import android.util.Base64
 import android.util.LruCache
 import android.widget.Toast
 import androidx.preference.EditTextPreference
 import androidx.preference.PreferenceScreen
 import androidx.preference.SwitchPreferenceCompat
-import app.cash.quickjs.QuickJs
-import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
-import eu.kanade.tachiyomi.source.model.MangasPage
-import eu.kanade.tachiyomi.source.model.Page
-import eu.kanade.tachiyomi.source.model.SChapter
-import eu.kanade.tachiyomi.source.model.SManga
 import keiyoushi.annotation.Source
 import keiyoushi.network.Fetch
 import keiyoushi.network.addCookie
 import keiyoushi.network.get
 import keiyoushi.network.rateLimit
 import keiyoushi.source.KeiSource
-import keiyoushi.source.SMangaUpdate
-import keiyoushi.utils.aesDecrypt
+import keiyoushi.source.model.MangasPage
+import keiyoushi.source.model.Page
+import keiyoushi.source.model.SChapter
+import keiyoushi.source.model.SManga
+import keiyoushi.source.model.SMangaUpdate
+import keiyoushi.utils.MarkdownDescription
 import keiyoushi.utils.asJsoup
-import keiyoushi.utils.decodeHex
+import keiyoushi.utils.attrOrNull
 import keiyoushi.utils.getPreferences
-import keiyoushi.utils.newAesCipher
+import keiyoushi.utils.md5
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.string
+import keiyoushi.utils.textOrNull
 import keiyoushi.utils.toJsonElement
 import keiyoushi.utils.tryParseDate
 import kotlinx.coroutines.sync.Mutex
@@ -45,20 +39,15 @@ import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
-import okhttp3.ResponseBody
-import okhttp3.ResponseBody.Companion.asResponseBody
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
-import java.io.InputStream
-import java.security.MessageDigest
+import org.jsoup.parser.Parser
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import javax.crypto.spec.IvParameterSpec
 
 @Source
 abstract class Mangago :
@@ -78,13 +67,20 @@ abstract class Mangago :
             ?.let { set("User-Agent", it) }
     }
 
-    override suspend fun getPopularManga(page: Int): MangasPage {
-        val response = client.get("$baseUrl/genre/all/$page/?f=1&o=1&sortby=view&e=", Fetch.DOCUMENT)
+    override suspend fun getPopularMangaList(page: Int): MangasPage {
+        val url = baseUrl.toHttpUrl().newBuilder()
+            .addPathSegments("genre/all/$page/")
+            .addQueryParameter("f", "1")
+            .addQueryParameter("o", "1")
+            .addQueryParameter("sortby", "view")
+            .addQueryParameter("e", "")
+            .build()
+        val response = client.get(url, Fetch.DOCUMENT)
         return parseMangasPage(response)
     }
 
-    override suspend fun getLatestUpdates(page: Int): MangasPage {
-        val response = client.get("$baseUrl/genre/all/$page/?f=1&o=1&sortby=update_date&e=", Fetch.DOCUMENT)
+    override suspend fun getLatestMangaList(page: Int): MangasPage {
+        val response = client.get("$baseUrl/list/latest/all/$page/", Fetch.DOCUMENT)
         return parseMangasPage(response)
     }
 
@@ -98,15 +94,11 @@ abstract class Mangago :
 
     private fun mangaFromElement(element: Element): SManga? {
         val link = element.selectFirst(".thm-effect") ?: return null
-        val title = link.attr("title")
-            .takeIf { it.isNotBlank() }
-            ?.let(::decodeHtmlEntities)
-            ?: return null
-
+        val title = link.attrOrNull("title")?.let(::decodeHtmlEntities) ?: return null
         return SManga.create().apply {
             setUrlWithoutDomain(link.absUrl("href"))
             this.title = title
-            thumbnail_url = link.selectFirst("img")?.imgAttr()
+            thumbnailUrl = link.selectFirst("img")?.imgAttr()
         }
     }
 
@@ -145,7 +137,7 @@ abstract class Mangago :
 
     override suspend fun getMangaByUrl(url: HttpUrl): SManga? {
         if (
-            url.host != baseUrl.toHttpUrl().host ||
+            url.host.removePrefix("www.") != baseUrl.toHttpUrl().host.removePrefix("www.") ||
             url.pathSegments.firstOrNull() != "read-manga" ||
             url.pathSegments.getOrNull(1).isNullOrEmpty()
         ) {
@@ -155,14 +147,14 @@ abstract class Mangago :
         val mangaUrl = "/read-manga/${url.pathSegments[1]}/"
         val manga = SManga.create().apply { this.url = mangaUrl }
         return getMangaUpdate(manga, emptyList(), fetchDetails = true, fetchChapters = false)
-            .manga
+            .manga()
             .apply {
                 initialized = true
                 this.url = mangaUrl
             }
     }
 
-    override suspend fun fetchMangaUpdate(
+    override suspend fun getMangaUpdate(
         manga: SManga,
         chapters: List<SChapter>,
         fetchDetails: Boolean,
@@ -170,140 +162,84 @@ abstract class Mangago :
     ): SMangaUpdate {
         val document = client.get(getMangaUrl(manga), Fetch.DOCUMENT).asJsoup()
         val details = parseMangaDetails(document)
-
-        if (parseSynopsis(document) == null && !manga.description.isNullOrBlank()) {
+        if (details.description.isNullOrBlank() && !manga.description.isNullOrBlank()) {
             details.description = manga.description
         }
-
         return SMangaUpdate(details, parseChapterList(document))
     }
 
     private fun parseMangaDetails(document: Document): SManga = SManga.create().apply {
-        val removedTitleInfo = mutableListOf<String>()
-
-        document.selectFirst(".w-title h1")?.text()?.let(::decodeHtmlEntities)?.let { originalTitle ->
-            title = originalTitle
-            if (isRemoveTitleVersion()) {
-                title = title.removeTitleInfo(TITLE_REGEX, removedTitleInfo)
-            }
-            customTitleRegex()?.let { regex ->
-                title = title.removeTitleInfo(regex, removedTitleInfo)
-            }
+        document.selectFirst(".w-title h1")?.text()?.let(::decodeHtmlEntities)?.let {
+            var cleaned = if (removeTitleVersion) it.replace(TITLE_REGEX, "") else it
+            customTitleRegex?.let { regex -> cleaned = cleaned.replace(regex, "") }
+            title = cleaned.trim()
         }
 
         document.getElementById("information")?.let { info ->
-            thumbnail_url = info.selectFirst("img")?.attr("abs:src")
-            description = parseSynopsis(document)
+            thumbnailUrl = info.selectFirst("img")?.absUrl("src")
+            val summary = info.selectFirst(".manga_summary")
+                ?.text()
+                ?.let(::decodeHtmlEntities)
+                ?.takeUnless { it.isBlank() || it.equals("not found...", ignoreCase = true) }
+            val rating = info.selectFirst("#interest_sectl .rating_num")?.text()?.toDoubleOrNull()
+            val votes = info.selectFirst("#interest_sectl a[href*=/home/manga/status/]")
+                ?.text()
+                ?.substringBefore(" ")
+                ?.toIntOrNull()
+            var released: String? = null
+            var altNames = emptyList<String>()
 
             info.select(".manga_info li, .manga_right tr").forEach { element ->
                 val label = element.selectFirst("b, label")?.text().orEmpty()
                 when (label.lowercase()) {
                     "alternative:" -> {
-                        val raw = decodeHtmlEntities(element.text().removePrefix(label).trim())
-                        val altNames = if ('/' in raw || ';' in raw) {
+                        val raw = decodeHtmlEntities(element.text().removePrefix(label))
+                        altNames = if ('/' in raw || ';' in raw) {
                             raw.split('/', ';')
                         } else {
                             raw.split(',')
-                        }.map { it.trim() }
-                            .filter { it.isNotEmpty() && !it.equals("None", ignoreCase = true) }
-                        if (altNames.isNotEmpty()) {
-                            description = buildString {
-                                append(description.orEmpty())
-                                if (isNotEmpty()) append("\n\n")
-                                append(ALT_NAME_PREFIX)
-                                append("\n")
-                                altNames.joinTo(this, "\n") { "- $it" }
-                            }
-                        }
+                        }.filterNot { it.trim().equals("None", ignoreCase = true) }
                     }
                     "status:" -> status = when (element.selectFirst("span")?.text()?.lowercase()) {
-                        "ongoing" -> SManga.ONGOING
-                        "completed" -> SManga.COMPLETED
-                        else -> SManga.UNKNOWN
+                        "ongoing" -> SManga.Status.ONGOING
+                        "completed" -> SManga.Status.COMPLETED
+                        else -> SManga.Status.UNKNOWN
                     }
-                    "author(s):", "author:" -> author = element.select("a").joinToString { it.text() }
+                    "author(s):", "author:" -> {
+                        author = element.select("a").joinToString { it.text() }
+                        released = RELEASED_REGEX.find(element.text())?.groupValues?.get(1)
+                    }
                     "genre(s):" -> genre = element.select("a").joinToString { it.text() }
                 }
             }
+
+            description = MarkdownDescription.Builder()
+                .rating(rating, votes = votes)
+                .field("Released", released)
+                .description(summary)
+                .altTitles(altNames)
+                .build()
         }
-
-        removedTitleInfo.removeAll { it.trim().equals("(Yaoi)", ignoreCase = true) }
-        if (removedTitleInfo.isNotEmpty()) {
-            description = buildString {
-                append(description.orEmpty())
-                if (isNotEmpty()) append("\n\n")
-                append("----\n#### **Removed from title**\n")
-                removedTitleInfo.joinTo(this, "\n", postfix = "\n") { "- `$it`" }
-            }.trim().ifEmpty { null }
-        }
-    }
-
-    private fun parseSynopsis(document: Document): String? = document.getElementById("information")
-        ?.selectFirst(".manga_summary")
-        ?.text()
-        ?.let(::decodeHtmlEntities)
-        ?.takeIf { it.isNotBlank() && !it.equals("not found...", ignoreCase = true) }
-
-    /**
-     * Decode malformed, normal, or double-encoded HTML
-     * entities in displayed manga and chapter text.
-     *
-     * The original chapter name is preserved separately
-     * for stable chapter IDs.
-     */
-    private fun decodeHtmlEntities(rawName: String): String {
-        var result = rawName
-
-        val malformedNumericEntity = Regex("""&(\d{2,7});""")
-
-        repeat(3) {
-            val normalized = malformedNumericEntity.replace(result) { match ->
-                "&#${match.groupValues[1]};"
-            }
-
-            val decoded = org.jsoup.parser.Parser.unescapeEntities(
-                normalized,
-                false,
-            )
-
-            if (decoded == result) {
-                return result.trim()
-            }
-
-            result = decoded
-        }
-
-        return result.trim()
     }
 
     private fun parseChapterList(document: Document): List<SChapter> {
         val blacklist = scanlatorBlacklist
-        val showRaws = preferences.getBoolean(SHOW_RAW_CHAPTERS_PREF, false)
-
         return document.select(":is(table#raws_table, table#chapter_table) > tbody > tr, table.uk-table > tbody > tr")
             .mapNotNull { element ->
                 val link = element.selectFirst("a.chico") ?: return@mapNotNull null
-                val chapterUrl = link.absUrl("href")
-                val isRaw = "/raw/" in chapterUrl
-
+                val isRaw = link.attr("href").contains("/raw/")
                 if (isRaw && !showRaws) return@mapNotNull null
-
-                // Keep the original text for stable chapter IDs.
-                val originalName = link.text().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-                val name = decodeHtmlEntities(originalName)
-                val date = DATE_FORMAT.tryParseDate(element.select("td:last-child").text(), ZoneOffset.UTC)
-                val scanlator = element.selectFirst("td.no a, td.uk-table-shrink a")
-                    ?.text()
-                    ?.takeIf { it.isNotEmpty() }
-
-                if (scanlator != null && scanlator.trim().lowercase() in blacklist) return@mapNotNull null
-
-                val stableName = if (isRaw) "raw:$originalName" else originalName
+                // The undecoded text keeps chapter IDs stable
+                val originalName = link.textOrNull() ?: return@mapNotNull null
+                val date = DATE_FORMAT.tryParseDate(element.selectFirst("td:last-child")?.text(), ZoneOffset.UTC)
+                val scanlator = element.selectFirst("td.no a, td.uk-table-shrink a")?.textOrNull()
+                if (scanlator != null && scanlator.lowercase() in blacklist) return@mapNotNull null
+                val chapterUrl = link.absUrl("href")
 
                 SChapter.create().apply {
-                    url = stableChapterId(date, stableName, scanlator)
-                    this.name = if (isRaw) "🉐 $name" else name
-                    date_upload = date
+                    url = stableChapterId(date, if (isRaw) "raw:$originalName" else originalName, scanlator)
+                    this.name = decodeHtmlEntities(originalName).let { if (isRaw) "🉐 $it" else it }
+                    dateUpload = date
                     this.scanlator = scanlator ?: "Unknown"
                     memo = buildJsonObject { put("chapterUrl", chapterUrl) }
                 }
@@ -312,22 +248,22 @@ abstract class Mangago :
 
     override val supportsRelatedMangas = true
 
-    override suspend fun fetchRelatedMangaList(manga: SManga): List<SManga> {
+    override suspend fun getRelatedMangaList(manga: SManga): List<SManga> {
         val document = client.get(getMangaUrl(manga), Fetch.DOCUMENT).asJsoup()
         val sameAuthor = document
-            .select("div.also_like:has(h4:contains(Other manga by the same author)) + .pic_list .updatesli")
+            .select(".pic_list .updatesli")
             .mapNotNull(::mangaFromElement)
         val alsoLiked = document.select(".also-like li").mapNotNull { element ->
             val link = element.selectFirst("h4 a[href*=\"/read-manga/\"][title]")
                 ?: return@mapNotNull null
-            val title = link.attr("title").takeIf { it.isNotBlank() }
-                ?: link.text().takeIf { it.isNotEmpty() }
+            val title = link.attrOrNull("title")?.let(::decodeHtmlEntities)
+                ?: link.textOrNull()
                 ?: return@mapNotNull null
 
             SManga.create().apply {
                 setUrlWithoutDomain(link.absUrl("href"))
-                this.title = decodeHtmlEntities(title)
-                thumbnail_url = element.selectFirst("img")?.imgAttr()
+                this.title = title
+                thumbnailUrl = element.selectFirst("img")?.imgAttr()
             }
         }
         return (sameAuthor + alsoLiked).distinctBy { it.url }
@@ -397,13 +333,12 @@ abstract class Mangago :
     private fun SChapter.readerUrl(): String = memo["chapterUrl"]?.string ?: error("Refresh chapter list")
 
     override fun getImageRequest(page: Page): Request {
-        val url = page.imageUrl!!.toHttpUrl()
-        val imageUrl = if (url.host.contains("_")) {
-            url.newBuilder().scheme("http").build()
-        } else {
-            url
-        }
-        return GET(imageUrl, headers)
+        val request = super.getImageRequest(page)
+        // Image hosts with an underscore (iweb_12) fail the TLS handshake
+        if (!request.url.host.contains("_")) return request
+        return request.newBuilder()
+            .url(request.url.newBuilder().scheme("http").build())
+            .build()
     }
 
     private fun imageDescrambler(chain: Interceptor.Chain): Response {
@@ -414,7 +349,7 @@ abstract class Mangago :
             ?: return response
         val key = fragment.substringAfter("desckey=").substringBefore("&")
         val cols = fragment.substringAfter("&cols=").toIntOrNull() ?: return response
-        val body = response.body.byteStream().use { unscrambleImage(it, key, cols) }
+        val body = response.body.byteStream().use { Descrambler.unscrambleImage(it, key, cols) }
 
         return response.newBuilder()
             .body(body)
@@ -453,112 +388,11 @@ abstract class Mangago :
 
         val chapterJsUrl = document.selectFirst("script[src*=chapter.js]")?.absUrl("src")
             ?: return emptyList()
-        val chapterJs = client.get(chapterJsUrl, Fetch.SCRIPT).use {
-            SoJsonV4Deobfuscator.decode(it.body.string())
-        }
-        val key = findHexEncodedVariable(chapterJs, "key").decodeHex()
-        val iv = findHexEncodedVariable(chapterJs, "iv").decodeHex()
-        var imageList = encryptedImages.aesDecrypt(newAesCipher("AES/CBC/ZEROBYTEPADDING", key, IvParameterSpec(iv))).decodeToString()
-        imageList = unscrambleImageList(imageList, chapterJs)
-        val cols = COLS_REGEX.find(chapterJs)?.groupValues?.get(1).orEmpty()
-        val imageKeyScript = chapterJs
-            .substringAfter("var renImg = function(img,width,height,id){")
-            .substringBefore("key = key.split(")
-            .lineSequence()
-            .filter { line -> JS_FILTERS.none(line::contains) }
-            .joinToString("\n")
-            .replace("img.src", "url")
-
-        return QuickJs.create().use { quickJs ->
-            quickJs.execute(REPLACE_POS_BYTECODE)
-            quickJs.evaluate("function getDescramblingKey(url) { $imageKeyScript; return key; }")
-            imageList.split(",").map { imageUrl ->
-                if (imageUrl.contains("cspiclink")) {
-                    val descKey = quickJs.evaluate("""getDescramblingKey("$imageUrl");""") as String
-                    "$imageUrl#desckey=$descKey&cols=$cols"
-                } else {
-                    imageUrl
-                }
-            }
-        }
+        val chapterJs = SoJsonV4Deobfuscator.decode(client.get(chapterJsUrl, Fetch.SCRIPT).body.string())
+        return Descrambler.decodeImageList(encryptedImages, chapterJs)
     }
 
-    private fun findHexEncodedVariable(input: String, variable: String): String = HEX_VARIABLE_REGEX.findAll(input)
-        .firstOrNull { it.groupValues[1] == variable }
-        ?.groupValues
-        ?.get(2)
-        .orEmpty()
-
-    private fun String.unscramble(keys: List<Int>): String {
-        var result = this
-        keys.reversed().forEach { key ->
-            for (index in result.length - 1 downTo key) {
-                if (index % 2 != 0) {
-                    val previous = result[index - key]
-                    result = result.replaceRange(index - key..index - key, result[index].toString())
-                    result = result.replaceRange(index..index, previous.toString())
-                }
-            }
-        }
-        return result
-    }
-
-    private fun unscrambleImageList(imageList: String, js: String): String {
-        var result = imageList
-        try {
-            val keyLocations = KEY_LOCATION_REGEX.findAll(js)
-                .map { it.groupValues[1].toInt() }
-                .distinct()
-                .toList()
-            val keys = keyLocations.map { result[it].toString().toInt() }
-            keyLocations.forEachIndexed { index, location ->
-                result = result.removeRange(location - index..location - index)
-            }
-            result = result.unscramble(keys)
-        } catch (_: NumberFormatException) {
-            // The image list is already unscrambled.
-        }
-        return result
-    }
-
-    private fun unscrambleImage(image: InputStream, key: String, cols: Int): ResponseBody {
-        val bitmap = BitmapFactory.decodeStream(image)
-        val result = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(result)
-        val unitWidth = bitmap.width / cols
-        val unitHeight = bitmap.height / cols
-        val keyArray = key.split("a")
-
-        for (index in 0 until cols * cols) {
-            val keyValue = keyArray[index].ifEmpty { "0" }.toInt()
-            val destinationRow = keyValue.floorDiv(cols)
-            val sourceRow = index.floorDiv(cols)
-            val sourceX = (index - sourceRow * cols) * unitWidth
-            val sourceY = sourceRow * unitHeight
-            val destinationX = (keyValue - destinationRow * cols) * unitWidth
-            val destinationY = destinationRow * unitHeight
-            canvas.drawBitmap(
-                bitmap,
-                Rect(sourceX, sourceY, sourceX + unitWidth, sourceY + unitHeight),
-                Rect(destinationX, destinationY, destinationX + unitWidth, destinationY + unitHeight),
-                null,
-            )
-        }
-
-        val buffer = okio.Buffer()
-        result.compress(Bitmap.CompressFormat.JPEG, 90, buffer.outputStream())
-        bitmap.recycle()
-        result.recycle()
-        return buffer.asResponseBody("image/jpeg".toMediaTypeOrNull())
-    }
-
-    private fun Element.imgAttr() = when {
-        hasAttr("data-cfsrc") -> absUrl("data-cfsrc")
-        hasAttr("data-src") -> absUrl("data-src")
-        hasAttr("data-lazy-src") -> absUrl("data-lazy-src")
-        hasAttr("srcset") -> absUrl("srcset").substringBefore(" ")
-        else -> absUrl("src")
-    }
+    private fun Element.imgAttr() = absUrl(if (hasAttr("data-src")) "data-src" else "src")
 
     private fun getReaderPrefix(document: Document, urlTemplate: String): HttpUrl {
         val location = document.location().toHttpUrl()
@@ -585,16 +419,25 @@ abstract class Mangago :
         }
     }
 
-    private fun stableChapterId(date: Long, name: String, scanlator: String?): String = MessageDigest.getInstance("MD5")
-        .digest("$date:$name:${scanlator.orEmpty()}".toByteArray())
-        .joinToString("") { "%02x".format(it) }
-        .takeLast(10)
+    private fun stableChapterId(date: Long, name: String, scanlator: String?): String = "$date:$name:${scanlator.orEmpty()}".md5().toHexString().takeLast(10)
 
-    private fun String.removeTitleInfo(regex: Regex, removed: MutableList<String>) = replace(regex) {
-        removed += it.value
-        ""
-    }.trim()
+    private val showRaws get() = preferences.getBoolean(SHOW_RAW_CHAPTERS_PREF, false)
+    private val customTitleRegex
+        get() = preferences.getString("${REMOVE_TITLE_CUSTOM_PREF}_$lang", null)
+            ?.takeIf { it.isNotBlank() }
+            ?.let { Regex(it, RegexOption.IGNORE_CASE) }
 
+    // Some names come with malformed (&8217;), normal or double-encoded HTML entities
+    private fun decodeHtmlEntities(raw: String): String {
+        var result = raw
+        repeat(3) {
+            val decoded = Parser.unescapeEntities(MALFORMED_ENTITY_REGEX.replace(result) { "&#${it.groupValues[1]};" }, false)
+            if (decoded == result) return result.trim()
+            result = decoded
+        }
+        return result.trim()
+    }
+    private val removeTitleVersion get() = preferences.getBoolean(REMOVE_TITLE_VERSION_PREF, false)
     private val scanlatorBlacklist: Set<String>
         get() = preferences.getString(PREF_SCANLATOR_BLACKLIST, "")
             ?.split(",", "\n")
@@ -602,13 +445,14 @@ abstract class Mangago :
             ?.filter { it.isNotEmpty() }
             ?.toSet() ?: emptySet()
 
-    private fun isRemoveTitleVersion() = preferences.getBoolean(REMOVE_TITLE_VERSION_PREF, false)
-
-    private fun customTitleRegex() = preferences.getString("${REMOVE_TITLE_CUSTOM_PREF}_$lang", null)
-        ?.takeIf { it.isNotBlank() }
-        ?.let { Regex(it, RegexOption.IGNORE_CASE) }
-
     override fun setupPreferenceScreen(screen: PreferenceScreen) {
+        SwitchPreferenceCompat(screen.context).apply {
+            key = SHOW_RAW_CHAPTERS_PREF
+            title = "Show raw chapters"
+            summary = "Include raw (untranslated) chapters in the chapter list."
+            setDefaultValue(false)
+        }.let(screen::addPreference)
+
         SwitchPreferenceCompat(screen.context).apply {
             key = REMOVE_TITLE_VERSION_PREF
             title = "Remove version information from entry titles"
@@ -623,13 +467,6 @@ abstract class Mangago :
             title = "Remove custom information from title"
             summary = preferences.getString("${REMOVE_TITLE_CUSTOM_PREF}_$lang", "") ?: ""
             setDefaultValue("")
-        }.let(screen::addPreference)
-
-        SwitchPreferenceCompat(screen.context).apply {
-            key = SHOW_RAW_CHAPTERS_PREF
-            title = "Show raw chapters"
-            summary = "Include raw (untranslated) chapters in the chapter list."
-            setDefaultValue(false)
         }.let(screen::addPreference)
 
         EditTextPreference(screen.context).apply {
@@ -649,58 +486,26 @@ abstract class Mangago :
                     Headers.headersOf("User-Agent", newValue as String)
                     true
                 } catch (error: IllegalArgumentException) {
-                    Toast.makeText(
-                        screen.context,
-                        "Invalid user agent string: ${error.message}",
-                        Toast.LENGTH_LONG,
-                    ).show()
+                    Toast.makeText(screen.context, "Invalid user agent string: ${error.message}", Toast.LENGTH_LONG).show()
                     false
                 }
             }
-        }.also(screen::addPreference)
+        }.let(screen::addPreference)
     }
 }
 
-private const val REMOVE_TITLE_VERSION_PREF = "REMOVE_TITLE_VERSION"
-private const val REMOVE_TITLE_CUSTOM_PREF = "TITLE_REGEX_PATTERN"
 private const val SHOW_RAW_CHAPTERS_PREF = "SHOW_RAW_CHAPTERS"
-private const val PREF_SCANLATOR_BLACKLIST = "pref_scanlator_blacklist"
+private const val REMOVE_TITLE_CUSTOM_PREF = "TITLE_REGEX_PATTERN"
 private const val PREF_KEY_CUSTOM_UA = "pref_key_custom_ua_"
-private const val ALT_NAME_PREFIX = "Alternative Names:"
+private val MALFORMED_ENTITY_REGEX = Regex("""&(\d{2,7});""")
+private const val REMOVE_TITLE_VERSION_PREF = "REMOVE_TITLE_VERSION"
+private const val PREF_SCANLATOR_BLACKLIST = "pref_scanlator_blacklist"
 
+private val RELEASED_REGEX = Regex("""(\d{4}) released""")
 private val DATE_FORMAT = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH)
-private val KEY_LOCATION_REGEX = Regex("""str\.charAt\(\s*(\d+)\s*\)""")
 private val IMG_SRCS_REGEX = Regex("""var imgsrcs\s*=\s*['"]([a-zA-Z0-9+=/]+)['"]""")
-private val COLS_REGEX = Regex("""var\s*widthnum\s*=\s*heightnum\s*=\s*(\d+);""")
 private val TOTAL_PAGES_REGEX = Regex("""total_pages\s*=\s*(\d+)""")
-private val HEX_VARIABLE_REGEX =
-    Regex("""var\s+(key|iv)\s*=\s*CryptoJS\.enc\.Hex\.parse\("([0-9a-zA-Z]+)"\)""")
-
-private val JS_FILTERS = listOf(
-    "jQuery",
-    "document",
-    "getContext",
-    "toDataURL",
-    "getImageData",
-    "width",
-    "height",
-)
-
 private val TITLE_REGEX = Regex(
-    """^(?:\s*(?:\([^()]*\)|\{[^{}]*\}|\[(?:(?!]).)*]|«[^»]*»|〘[^〙]*〙|「[^」]*」|『[^』]*』|≪[^≫]*≫|﹛[^﹜]*﹜|〖[^〖〗]*〗|𖤍.+?𖤍|《[^》]*》|⌜.+?⌝|⟨[^⟩]*⟩|【[^】]*】|‹[^›]*›|-[^-]*-)\s*)+|(?:\s*(?:\([^()]*\)|\{[^{}]*\}|\[(?:(?!]).)*]|«[^»]*»|〘[^〙]*〙|「[^」]*」|『[^』]*』|≪[^≫]*≫|﹛[^﹜]*﹜|〖[^〖〗]*〗|𖤍.+?𖤍|《[^》]*》|⌜.+?⌝|⟨[^⟩]*⟩|【[^】]*】|‹[^›]*›|-[^-]*-|/\s*Official|\|.*|/.*|~.*)\s*)+$""",
+    """^(?:\s*(?:\([^()]*\)|\{[^{}]*\}|\[(?:(?!]).)*]|«[^»]*»|〘[^〙]*〙|「[^」]*」|『[^』]*』|≪[^≫]*≫|﹛[^﹜]*﹜|〖[^〖〗]*〗|𖤍.+?𖤍|《[^》]*》|⌜.+?⌝|⟨[^⟩]*⟩)\s*)+|(?:\s*(?:\([^()]*\)|\{[^{}]*\}|\[(?:(?!]).)*]|«[^»]*»|〘[^〙]*〙|「[^」]*」|『[^』]*』|≪[^≫]*≫|﹛[^﹜]*﹜|〖[^〖〗]*〗|𖤍.+?𖤍|《[^》]*》|⌜.+?⌝|⟨[^⟩]*⟩|/\s*Official)\s*)+$""",
     RegexOption.IGNORE_CASE,
 )
-
-private val REPLACE_POS_BYTECODE by lazy {
-    QuickJs.create().use {
-        it.compile(
-            """
-                    function replacePos(strObj, pos, replacetext) {
-                        var str = strObj.substr(0, pos) + replacetext + strObj.substring(pos + 1, str.length);
-                        return str;
-                    }
-            """.trimIndent(),
-            "?",
-        )
-    }
-}

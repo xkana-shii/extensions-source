@@ -10,22 +10,17 @@ class Info(
 )
 
 @Serializable
-class PictureListInfo(
-    @SerialName("total_pages")
-    val totalPages: Int,
-)
-
-@Serializable
 class SingleIdVariable(
     val id: String,
 )
 
-// ALBUM LIST
 @Serializable
-class AlbumListResponse(
-    val data: AlbumListData,
+class AlbumGetVariables(
+    val id: String,
+    val pictures: Input,
 )
 
+// ALBUM LIST
 @Serializable
 class AlbumListData(
     val album: AlbumListDataAlbum,
@@ -43,11 +38,6 @@ class AlbumList(
 )
 
 // ALBUM RELATED
-@Serializable
-class AlbumRelatedResponse(
-    val data: AlbumRelatedData,
-)
-
 @Serializable
 class AlbumRelatedData(
     val album: AlbumRelatedDataAlbum,
@@ -93,7 +83,6 @@ class FullAlbum(
     @SerialName("number_of_animated_pictures")
     val numberOfAnimatedPictures: Int,
     val content: ItemWithTitle,
-    val created: Double? = null,
 )
 
 @Serializable
@@ -111,7 +100,6 @@ class Cover(
     val url: String,
     val height: Int,
     val width: Int,
-    val size: String? = null,
 )
 
 // QUERY
@@ -138,45 +126,55 @@ class Filter(
 // AlbumListOwnPictures
 
 @Serializable
-class AlbumListOwnPicturesResponse(
-    val data: AlbumListOwnPicturesData,
+class PictureListsData(
+    val picture: Map<String, PictureList>,
 )
 
 @Serializable
-class AlbumListOwnPicturesData(
-    val picture: AlbumListOwnPicturesDataPicture,
-)
-
-@Serializable
-class AlbumListOwnPicturesDataPicture(
-    val list: AlbumListOwnPicturesList,
-)
-
-@Serializable
-class AlbumListOwnPicturesList(
+class PictureList(
     val info: PictureListInfo,
     val items: List<Picture>,
 )
 
 @Serializable
+class PictureListInfo(
+    @SerialName("total_items")
+    val totalItems: Int,
+)
+
+@Serializable
 class Picture(
-    val thumbnails: List<Cover>,
+    val title: String?,
+    val url: String?,
+    val created: Double?,
+    val thumbnails: List<Cover> = emptyList(),
     @SerialName("url_to_original")
     val urlToOriginal: String?,
     @SerialName("url_to_video")
     val urlToVideo: String?,
 )
 
-// AlbumGet
-
 @Serializable
-class AlbumGetResponse(
-    val data: AlbumGetData,
+class ApiError(
+    val error: String,
 )
+
+// AlbumGet
 
 @Serializable
 class AlbumGetData(
     val album: AlbumGetDataGet,
+    val picture: AlbumPictures,
+)
+
+@Serializable
+class AlbumPictures(
+    val list: AlbumPictureCount,
+)
+
+@Serializable
+class AlbumPictureCount(
+    val info: PictureListInfo,
 )
 
 @Serializable

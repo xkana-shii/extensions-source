@@ -6,9 +6,8 @@ plugins {
 
 keiyoushi {
     name = "Comix"
-    versionCode = 65
+    versionCode = 69
     contentWarning = ContentWarning.MIXED
-    libVersion = "1.6"
 
     source {
         lang = "en"
@@ -27,4 +26,8 @@ keiyoushi {
         host("www.comix.ws")
         path("/title/..*")
     }
+}
+
+dependencies {
+    implementation(project(":lib:cronet"))
 }

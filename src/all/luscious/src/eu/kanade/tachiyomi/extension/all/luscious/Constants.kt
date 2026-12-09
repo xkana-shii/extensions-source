@@ -19,30 +19,8 @@ val ALBUM_LIST_REQUEST_GQL = $$"""
     }
 """.replace("\n", " ").replace("""\s+""".toRegex(), " ")
 
-val ALBUM_PICTURES_REQUEST_GQL = $$"""
-    query AlbumListOwnPictures($input: PictureListInput!) {
-        picture {
-            list(input: $input) {
-                info {
-                    total_pages
-                }
-            items {
-                url_to_original
-                url_to_video
-                thumbnails {
-                    url
-                    width
-                    height
-                    size
-                }
-            }
-        }
-      }
-    }
-""".replace("\n", " ").replace("""\s+""".toRegex(), " ")
-
 val albumInfoQuery = $$"""
-query AlbumGet($id: ID!) {
+query AlbumGet($id: ID!, $pictures: PictureListInput!) {
     album {
         get(id: $id) {
             ... on Album { ...AlbumStandard }
@@ -52,6 +30,9 @@ query AlbumGet($id: ID!) {
                  }
             }
         }
+    }
+    picture {
+        list(input: $pictures) { info { total_items } }
     }
 }
 fragment AlbumStandard on Album {
@@ -75,17 +56,4 @@ fragment AlbumInSearchList on Album {
 """.trimIndent()
 
 const val PICTURES_PER_PAGE = 50
-const val PAGES_PER_CHUNK = 20
-
-const val RESOLUTION_PREF_KEY = "RESOLUTION"
-const val RESOLUTION_PREF_TITLE = "Image resolution"
-val RESOLUTION_PREF_ENTRIES = arrayOf("Low", "Medium", "High", "Original")
-val RESOLUTION_PREF_ENTRY_VALUES = arrayOf("2", "1", "0", "-1")
-val RESOLUTION_PREF_DEFAULT_VALUE = RESOLUTION_PREF_ENTRY_VALUES[3]
-val RESOLUTION_SIZES = mapOf("2" to "small", "1" to "medium", "0" to "xMax")
-
-const val SORT_PREF_KEY = "SORT"
-const val SORT_PREF_TITLE = "Page Sort"
-val SORT_PREF_ENTRIES = arrayOf("Position", "Date", "Rating")
-val SORT_PREF_ENTRY_VALUES = arrayOf("date_oldest", "date_newest", "rating_all_time")
-val SORT_PREF_DEFAULT_VALUE = SORT_PREF_ENTRY_VALUES[0]
+const val PAGES_PER_REQUEST = 40

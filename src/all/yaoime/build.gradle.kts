@@ -8,7 +8,6 @@ keiyoushi {
     name = "Yaoi.me"
     versionCode = 4
     contentWarning = ContentWarning.NSFW
-    libVersion = "1.6"
 
     listOf(
         "en", "ja", "zh", "vi", "id", "es", "ko", "pl", "tr", "fr", "it", "ru",

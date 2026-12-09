@@ -10,15 +10,15 @@ import androidx.preference.PreferenceScreen
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
-import eu.kanade.tachiyomi.source.model.MangasPage
-import eu.kanade.tachiyomi.source.model.Page
-import eu.kanade.tachiyomi.source.model.SChapter
-import eu.kanade.tachiyomi.source.model.SManga
 import keiyoushi.annotation.Source
 import keiyoushi.network.Fetch
 import keiyoushi.network.get
 import keiyoushi.source.KeiSource
-import keiyoushi.source.SMangaUpdate
+import keiyoushi.source.model.MangasPage
+import keiyoushi.source.model.Page
+import keiyoushi.source.model.SChapter
+import keiyoushi.source.model.SManga
+import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.getPreferencesLazy
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.runWebView
@@ -73,7 +73,7 @@ abstract class Patreon :
         set("X-Requested-With", "XMLHttpRequest")
     }
 
-    override suspend fun getPopularManga(page: Int): MangasPage {
+    override suspend fun getPopularMangaList(page: Int): MangasPage {
         if (page > 1) return MangasPage(emptyList(), false)
 
         tryOrNull {
@@ -87,7 +87,7 @@ abstract class Patreon :
         return MangasPage(emptyList(), false)
     }
 
-    override suspend fun getLatestUpdates(page: Int): MangasPage = getPopularManga(page)
+    override suspend fun getLatestMangaList(page: Int): MangasPage = getPopularMangaList(page)
 
     override suspend fun getSearchMangaList(
         page: Int,
@@ -155,7 +155,7 @@ abstract class Patreon :
         return fetchCampaignManga(campaignId)
     }
 
-    override suspend fun fetchMangaUpdate(
+    override suspend fun getMangaUpdate(
         manga: SManga,
         chapters: List<SChapter>,
         fetchDetails: Boolean,
@@ -176,10 +176,10 @@ abstract class Patreon :
                             title = manga.title
                         }
 
-                        manga.thumbnail_url
+                        manga.thumbnailUrl
                             ?.takeIf { thumbnail -> thumbnail.isNotBlank() }
                             ?.let { thumbnail ->
-                                thumbnail_url = thumbnail
+                                thumbnailUrl = thumbnail
                             }
                     }
                 }
@@ -780,7 +780,7 @@ abstract class Patreon :
                         this.title = title
                         author = username
                         artist = username
-                        thumbnail_url = thumbnail.takeIf { url -> url.isNotBlank() }
+                        thumbnailUrl = thumbnail.takeIf { url -> url.isNotBlank() }
                         description = ""
                         initialized = true
                     }

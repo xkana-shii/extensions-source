@@ -5,16 +5,16 @@ import androidx.preference.EditTextPreference
 import androidx.preference.PreferenceScreen
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.model.FilterList
-import eu.kanade.tachiyomi.source.model.MangasPage
-import eu.kanade.tachiyomi.source.model.Page
-import eu.kanade.tachiyomi.source.model.SChapter
-import eu.kanade.tachiyomi.source.model.SManga
 import keiyoushi.annotation.Source
 import keiyoushi.network.Fetch
 import keiyoushi.network.get
 import keiyoushi.network.rateLimit
 import keiyoushi.source.KeiSource
-import keiyoushi.source.SMangaUpdate
+import keiyoushi.source.model.MangasPage
+import keiyoushi.source.model.Page
+import keiyoushi.source.model.SChapter
+import keiyoushi.source.model.SManga
+import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.asJsoup
 import keiyoushi.utils.getLocalStorage
 import keiyoushi.utils.getPreferences
@@ -33,6 +33,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Response
 import org.jsoup.nodes.Document
 import kotlin.text.isNotBlank
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 @Source
@@ -77,7 +78,7 @@ abstract class GocTruyenTranhVui :
 
     // ============================== Popular ===============================
 
-    override suspend fun getPopularManga(page: Int): MangasPage = getSearchMangaList(
+    override suspend fun getPopularMangaList(page: Int): MangasPage = getSearchMangaList(
         page,
         "",
         FilterList(
@@ -89,7 +90,7 @@ abstract class GocTruyenTranhVui :
 
     // =============================== Latest ===============================
 
-    override suspend fun getLatestUpdates(page: Int): MangasPage = getSearchMangaList(
+    override suspend fun getLatestMangaList(page: Int): MangasPage = getSearchMangaList(
         page,
         "",
         FilterList(
@@ -134,7 +135,7 @@ abstract class GocTruyenTranhVui :
 
     // =========================== Manga Details ============================
 
-    override suspend fun fetchMangaUpdate(
+    override suspend fun getMangaUpdate(
         manga: SManga,
         chapters: List<SChapter>,
         fetchDetails: Boolean,
@@ -158,7 +159,7 @@ abstract class GocTruyenTranhVui :
     private fun parseMangaDetails(document: Document, requestUrl: HttpUrl): SManga = SManga.create().apply {
         title = document.select(".v-card-title").text()
         genre = document.select(".group-content > .v-chip-link").joinToString { it.text() }
-        thumbnail_url = document.selectFirst("img.image")?.absUrl("src")
+        thumbnailUrl = document.selectFirst("img.image")?.absUrl("src")
         status = parseStatus(document.selectFirst(".mb-1:contains(Trạng thái:) span")?.text())
         author = document.selectFirst(".mb-1:contains(Tác giả:) span")?.text()
         description = document.select(".v-card-text").joinToString { it.wholeText().trim() }
@@ -186,10 +187,10 @@ abstract class GocTruyenTranhVui :
     }
 
     private fun parseStatus(status: String?) = when {
-        status == null -> SManga.UNKNOWN
-        status.contains("Đang thực hiện", ignoreCase = true) -> SManga.ONGOING
-        status.contains("Hoàn thành", ignoreCase = true) -> SManga.COMPLETED
-        else -> SManga.UNKNOWN
+        status == null -> SManga.Status.UNKNOWN
+        status.contains("Đang thực hiện", ignoreCase = true) -> SManga.Status.ONGOING
+        status.contains("Hoàn thành", ignoreCase = true) -> SManga.Status.COMPLETED
+        else -> SManga.Status.UNKNOWN
     }
 
     override fun getMangaUrl(manga: SManga) = "$baseUrl/truyen/${manga.url.substringAfter(':')}"
@@ -204,28 +205,44 @@ abstract class GocTruyenTranhVui :
         val imageUrls = runWebView(timeout = 30.seconds) {
             userAgent = headers["User-Agent"]!!
 
-            var lastCount = 0
+            var lastUrls = emptyList<String>()
+            var lastPageHeight = 0
+            var lastProbeCount = 0
             var stableCount = 0
             var pollAttempts = 0
 
-            poll(1.seconds) {
+            poll(250.milliseconds) {
                 pollAttempts++
                 evaluateJs(script) { jsonResult ->
                     val res = jsonResult!!.parseAs<WebViewResultDto>()
 
                     if (res.needLogin) {
                         reject(Exception("Để đọc chương này bạn cần đăng nhập trong WebView!"))
-                    } else if (res.urls.isNotEmpty()) {
-                        if (res.urls.size == lastCount) {
+                    } else if (res.done && res.urls.isNotEmpty()) {
+                        if (res.urls == lastUrls && res.pageHeight == lastPageHeight) {
                             stableCount++
-                            if (stableCount >= 2) {
-                                resolve(res.urls)
+                            if (stableCount >= 10) {
+                                if (res.urls.size == lastProbeCount) {
+                                    resolve(res.urls)
+                                } else {
+                                    lastProbeCount = res.urls.size
+                                    stableCount = 0
+                                    // The site queues each image batch only after another scroll event near the end.
+                                    evaluateJs("window.scrollBy(0, -Math.max(window.innerHeight * 4, 1))") {}
+                                }
                             }
                         } else {
-                            lastCount = res.urls.size
+                            lastUrls = res.urls
+                            lastPageHeight = res.pageHeight
                             stableCount = 0
                         }
-                    } else if (pollAttempts >= 12) {
+                    } else {
+                        lastUrls = res.urls
+                        lastPageHeight = res.pageHeight
+                        stableCount = 0
+                    }
+
+                    if (res.urls.isEmpty() && pollAttempts >= 48) {
                         reject(Exception("Không thể giải mã dữ liệu từ WebView!"))
                     }
                 }
