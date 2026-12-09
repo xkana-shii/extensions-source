@@ -27,7 +27,9 @@ import kotlinx.serialization.json.double
 import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
+import java.io.IOException
 import kotlin.time.Duration.Companion.seconds
 
 @Source
@@ -61,7 +63,34 @@ abstract class Cubari :
             builder.header("Authorization", "token $token")
         }
 
-        chain.proceed(builder.build())
+        if (isPrivateGatewayImage(request.url)) {
+            val key = preferences.getString(PREF_GATEWAY_KEY, "").orEmpty().trim()
+            if (key.isNotEmpty()) builder.header("Authorization", "Bearer $key")
+        }
+
+        val response = chain.proceed(builder.build())
+        if (response.code == 401 && isPrivateGatewayImage(request.url)) {
+            response.close()
+            throw IOException("Private image gateway rejected the access key. Check it in the Cubari extension settings.")
+        }
+        response
+    }
+
+    // The access key is only ever attached to HTTPS image requests for the exact
+    // configured gateway origin. OkHttp drops Authorization on cross-host redirects.
+    private fun privateGateway(): HttpUrl? = preferences.getString(PREF_GATEWAY_URL, "")
+        .orEmpty()
+        .trim()
+        .takeIf { it.isNotEmpty() }
+        ?.toHttpUrlOrNull()
+        ?.takeIf { it.isHttps }
+
+    private fun isPrivateGatewayImage(url: HttpUrl): Boolean {
+        val gateway = privateGateway() ?: return false
+        return url.isHttps &&
+            url.host.equals(gateway.host, ignoreCase = true) &&
+            url.port == gateway.port &&
+            url.encodedPath.startsWith("/img/")
     }
 
     private fun isGithubHost(host: String): Boolean {
@@ -460,6 +489,27 @@ abstract class Cubari :
             }
         }.let(screen::addPreference)
 
+        EditTextPreference(screen.context).apply {
+            key = PREF_GATEWAY_URL
+            title = "Private image gateway URL"
+            summary = "HTTPS origin of your Facaccimo image gateway, e.g. https://facaccimo-backend-….run.app. Leave empty to disable."
+            setDefaultValue("")
+            setOnPreferenceChangeListener { _, value ->
+                val text = (value as String).trim()
+                text.isEmpty() || text.toHttpUrlOrNull()?.isHttps == true
+            }
+        }.let(screen::addPreference)
+
+        EditTextPreference(screen.context).apply {
+            key = PREF_GATEWAY_KEY
+            title = "Private image access key"
+            summary = "Read-only key, sent only to the gateway above. Stored on this device only."
+            setDefaultValue("")
+            setOnBindEditTextListener { editText ->
+                editText.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            }
+        }.let(screen::addPreference)
+
         SwitchPreferenceCompat(screen.context).apply {
             key = PREF_ENFORCE_LANGUAGE
             title = "Enforce Language"
@@ -479,6 +529,8 @@ abstract class Cubari :
         private const val CUBARI_PROXY_PREFIX = "cubari://proxy/"
         private const val PREF_GITHUB_TOKEN = "cubari_github_token"
         private const val PREF_ENFORCE_LANGUAGE = "cubari_enforce_language"
+        private const val PREF_GATEWAY_URL = "cubari_private_gateway_url"
+        private const val PREF_GATEWAY_KEY = "cubari_private_gateway_key"
         // KNS
 
         enum class SortType {
