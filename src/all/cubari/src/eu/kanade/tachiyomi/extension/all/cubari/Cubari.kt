@@ -165,11 +165,9 @@ abstract class Cubari :
         loadUrl("$baseUrl/")
     }.parseAs()
 
-    override suspend fun getLatestMangaList(page: Int): MangasPage =
-        parseMangaList(fetchHistory(), SortType.UNPINNED)
+    override suspend fun getLatestMangaList(page: Int): MangasPage = parseMangaList(fetchHistory(), SortType.UNPINNED)
 
-    override suspend fun getPopularMangaList(page: Int): MangasPage =
-        parseMangaList(fetchHistory(), SortType.PINNED)
+    override suspend fun getPopularMangaList(page: Int): MangasPage = parseMangaList(fetchHistory(), SortType.PINNED)
 
     private fun seriesApiUrl(url: String): String {
         val relativeUrl = url.removePrefix(baseUrl)
@@ -506,14 +504,13 @@ abstract class Cubari :
         return mangasPage
     }
 
-    private fun languageCodeAlias(raw: String): String? =
-        when (raw.lowercase()) {
-            "en", "english" -> "en"
-            "ja", "jp", "japanese" -> "ja"
-            "ko", "kr", "korean" -> "ko"
-            "zh", "chinese", "zh-cn", "zh-hans", "zh-hant" -> "zh"
-            else -> null
-        }
+    private fun languageCodeAlias(raw: String): String? = when (raw.lowercase()) {
+        "en", "english" -> "en"
+        "ja", "jp", "japanese" -> "ja"
+        "ko", "kr", "korean" -> "ko"
+        "zh", "chinese", "zh-cn", "zh-hans", "zh-hant" -> "zh"
+        else -> null
+    }
 
     private fun extractSupportedLang(description: String?): String? {
         if (description.isNullOrBlank()) return null
@@ -805,7 +802,7 @@ abstract class Cubari :
             setOnBindEditTextListener { editText ->
                 editText.inputType =
                     InputType.TYPE_CLASS_TEXT or
-                        InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    InputType.TYPE_TEXT_VARIATION_PASSWORD
             }
         }.let(screen::addPreference)
 
@@ -839,7 +836,7 @@ abstract class Cubari :
             setOnBindEditTextListener { editText ->
                 editText.inputType =
                     InputType.TYPE_CLASS_TEXT or
-                        InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    InputType.TYPE_TEXT_VARIATION_PASSWORD
             }
         }.let(screen::addPreference)
 
