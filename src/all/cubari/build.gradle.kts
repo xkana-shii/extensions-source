@@ -6,7 +6,7 @@ plugins {
 
 keiyoushi {
     name = "Cubari"
-    versionCode = 4
+    versionCode = 5
     contentWarning = ContentWarning.SAFE
 
     listOf("en", "ja", "ko", "zh", "all", "other").forEach {
