@@ -132,9 +132,8 @@ class TitleDetailView(
         description = listOf(overview, viewingPeriodDescription)
             .filter(String::isNotEmpty)
             .joinToString("\n\n")
-        genre = (genreList.map(TagName::name) + labelV2?.magazine)
-            .filterNot(String?::isNullOrEmpty)
-            .joinToString()
+        genres = (genreList.map(TagName::name) + listOfNotNull(labelV2?.magazine))
+            .filterNot(String::isEmpty)
         status = when (titleLabels?.releaseSchedule) {
             SCHEDULE_COMPLETED, SCHEDULE_ONE_SHOT -> SManga.Status.COMPLETED
             SCHEDULE_HIATUS -> SManga.Status.ON_HIATUS
@@ -200,6 +199,7 @@ class Chapter(
     @ProtoNumber(2) val chapterId: Int,
     @ProtoNumber(3) val name: String,
     @ProtoNumber(4) val subTitle: String? = null,
+    @ProtoNumber(5) val thumbnailUrl: String? = null,
     @ProtoNumber(6) val startTimeStamp: Int = 0,
 ) {
     val isExpired: Boolean
@@ -214,7 +214,8 @@ class Chapter(
         dateUpload = 1000L * startTimeStamp
         url = "#/viewer/$chapterId"
         chapterNumber = this@Chapter.name.substringAfter("#").toFloatOrNull() ?: -1f
-        scanlator = "MANGA Plus"
+        scanlators = listOf("MANGA Plus")
+        thumbnail = thumbnailUrl?.let { SChapter.Thumbnail(it, 450.0 / 250) }
     }
 }
 

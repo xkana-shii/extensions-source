@@ -90,11 +90,10 @@ class HeanCmsSeriesDto(
         author = this@HeanCmsSeriesDto.author?.toCreditOrNull()
         artist = studio?.toCreditOrNull()
         description = buildDescription()
-        genre = tags.orEmpty()
+        genres = tags.orEmpty()
             .map(HeanCmsTagDto::name)
             .sorted()
             .plus(format)
-            .joinToString()
         thumbnailUrl = thumbnail.ifEmpty { null }
             ?.toAbsoluteThumbnailUrl(cdnUrl, coverPath)
         status = this@HeanCmsSeriesDto.status?.toStatus() ?: SManga.Status.UNKNOWN
@@ -155,12 +154,15 @@ class HeanCmsChapterDto(
     @SerialName("chapter_name") private val name: String,
     @SerialName("chapter_title") private val title: String? = null,
     @SerialName("chapter_slug") private val slug: String,
+    @SerialName("chapter_thumbnail") private val thumbnail: String? = null,
     @SerialName("created_at") private val createdAt: String? = null,
     val price: Int? = null,
 ) {
     fun toSChapter(
         seriesSlug: String,
         mangaSubDirectory: String,
+        cdnUrl: String,
+        coverPath: String,
     ): SChapter = SChapter.create().apply {
         name = this@HeanCmsChapterDto.name.trim()
 
@@ -175,6 +177,10 @@ class HeanCmsChapterDto(
         dateUpload = createdAt?.let { Instant.parseOrNull(it)?.toEpochMilliseconds() } ?: 0L
 
         url = "/$mangaSubDirectory/$seriesSlug/$slug#$id"
+
+        // About 250x150 on Omega Scans
+        thumbnail = this@HeanCmsChapterDto.thumbnail?.ifEmpty { null }
+            ?.let { SChapter.Thumbnail(it.toAbsoluteThumbnailUrl(cdnUrl, coverPath), 5.0 / 3) }
     }
 }
 

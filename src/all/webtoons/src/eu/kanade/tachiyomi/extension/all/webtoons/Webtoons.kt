@@ -22,8 +22,6 @@ import keiyoushi.utils.asJsoup
 import keiyoushi.utils.firstInstanceOrNull
 import keiyoushi.utils.getPreferencesLazy
 import keiyoushi.utils.parseAs
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
@@ -248,13 +246,11 @@ abstract class Webtoons :
         chapters: List<SChapter>,
         fetchDetails: Boolean,
         fetchChapters: Boolean,
-    ): SMangaUpdate = coroutineScope {
+    ): SMangaUpdate = SMangaUpdate(
         // details and the episode list are on different hosts
-        val detailsAsync = async { if (fetchDetails) fetchMangaDetails(manga) else manga }
-        val chaptersAsync = async { if (fetchChapters) fetchChapterList(manga) else chapters }
-
-        SMangaUpdate(manga = detailsAsync.await(), chapters = chaptersAsync.await())
-    }
+        manga = { if (fetchDetails) fetchMangaDetails(manga) else manga },
+        chapters = { if (fetchChapters) fetchChapterList(manga) else chapters },
+    )
 
     private suspend fun fetchMangaDetails(manga: SManga): SManga {
         val document = client.get(getMangaUrl(manga), Fetch.DOCUMENT).asJsoup()
@@ -268,7 +264,7 @@ abstract class Webtoons :
                 ?: detailElement?.selectFirst(".author_area")?.ownText()
             artist = detailElement?.selectFirst(".author:nth-of-type(2)")?.ownText()
                 ?: detailElement?.selectFirst(".author_area")?.ownText() ?: author
-            genre = detailElement?.select(".genre").orEmpty().joinToString { it.text() }
+            genres = detailElement?.select(".genre").orEmpty().map { it.text() }
             description = infoElement?.selectFirst("p.summary")?.text()
             status = with(infoElement?.selectFirst("p.day_info")?.text().orEmpty()) {
                 when {
@@ -409,6 +405,7 @@ abstract class Webtoons :
                 }
                 dateUpload = episode.exposureDateMillis
                 chapterNumber = episode.chapterNumber
+                thumbnail = episode.thumbnail?.let { SChapter.Thumbnail("$THUMBNAIL_HOST$it?type=f160_151", 160.0 / 151) }
             }
         }.asReversed()
     }
@@ -508,3 +505,6 @@ abstract class Webtoons :
 private const val SHOW_AUTHORS_NOTES_KEY = "showAuthorsNotes"
 private const val USE_MAX_QUALITY_KEY = "useMaxQuality"
 private const val USE_SEQUENTIAL_NUMBERING_KEY = "useSequentialNumbering"
+
+// Episode thumbnails as the site's own episode list loads them: 160x151, cropped to fill
+private const val THUMBNAIL_HOST = "https://webtoon-phinf.pstatic.net"

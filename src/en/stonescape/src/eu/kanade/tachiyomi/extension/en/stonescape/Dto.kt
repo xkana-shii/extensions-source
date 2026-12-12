@@ -60,7 +60,7 @@ class SeriesDto(
         author = this@SeriesDto.author
         artist = this@SeriesDto.artist
 
-        genre = this@SeriesDto.genres?.joinToString { genreLabel(it) }
+        genres = this@SeriesDto.genres?.map { genreLabel(it) }.orEmpty()
 
         initialized = true
     }
@@ -77,9 +77,10 @@ class ChapterDto(
     private val chapterNumber: String,
     private val title: String? = null,
     private val createdAt: String? = null,
+    private val thumbnailUrl: String? = null,
 ) {
 
-    fun toSChapter(seriesSlug: String) = SChapter.create().apply {
+    fun toSChapter(seriesSlug: String, baseUrl: String) = SChapter.create().apply {
         val formattedNumber = this@ChapterDto.chapterNumber.toFloatOrNull()?.toString()?.removeSuffix(".0")
             ?: this@ChapterDto.chapterNumber
 
@@ -96,6 +97,7 @@ class ChapterDto(
 
         dateUpload = Instant.tryParse(createdAt)
         chapterNumber = formattedNumber.toFloatOrNull() ?: -1f
+        thumbnail = thumbnailUrl?.let { SChapter.Thumbnail(baseUrl + it, 202.0 / 120) }
     }
 }
 

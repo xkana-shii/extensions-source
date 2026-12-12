@@ -28,7 +28,7 @@ import org.jsoup.nodes.Document
 @Source
 abstract class ManhuaTop : KeiSource() {
 
-    override fun OkHttpClient.Builder.configureClient(): OkHttpClient.Builder = rateLimit(2) { it.encodedPath.startsWith("/api/") }
+    override fun OkHttpClient.Builder.configureClient(): OkHttpClient.Builder = rateLimit(4) { it.encodedPath.startsWith("/api/") }
 
     override suspend fun getPopularMangaList(page: Int): MangasPage = getSearchMangaList(page, "", FilterList(SortFilter("trending-week")))
 
@@ -87,8 +87,8 @@ abstract class ManhuaTop : KeiSource() {
         thumbnailUrl = document.selectFirst(".detail-cover img")?.absUrl("src")
         author = document.metadata("Author").joinToString().ifEmpty { null }
         artist = document.metadata("Artist").joinToString().ifEmpty { null }
-        genre = (document.metadata("Type") + document.select(".genre-chips a, .tags-chips a").eachText())
-            .distinctBy(String::lowercase).joinToString().ifEmpty { null }
+        genres = (document.metadata("Type") + document.select(".genre-chips a, .tags-chips a").eachText())
+            .distinctBy(String::lowercase)
         status = when (document.selectFirst(".detail-stats .status-badge")?.text()?.lowercase()) {
             "ongoing" -> SManga.Status.ONGOING
             "completed" -> SManga.Status.COMPLETED

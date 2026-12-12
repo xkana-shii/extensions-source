@@ -140,12 +140,12 @@ abstract class Keyoapp : KeyoappBase() {
         status = document.selectFirst(statusSelector).parseStatus()
         author = document.selectFirst(authorSelector)?.text()
         artist = document.selectFirst(artistSelector)?.text()
-        genre = buildList {
+        genres = buildList {
             document.selectFirst(typeSelector)?.text()?.replaceFirstChar {
                 it.titlecase(Locale.ENGLISH)
             }?.let(::add)
             document.select(genreSelector).forEach { add(it.text().trim(',', ' ')) }
-        }.filter(String::isNotBlank).joinToString()
+        }.filter(String::isNotBlank)
 
         description = MarkdownDescription.Builder()
             .description(document.selectFirst(descriptionSelector))
@@ -173,6 +173,7 @@ abstract class Keyoapp : KeyoappBase() {
         if (element.select(paidChapterSelector).isNotEmpty()) {
             name = "🔒 $name"
         }
+        thumbnail = element.getImageUrl("*[style*=background-image]")?.let { SChapter.Thumbnail(it) }
     }
 
     // =============================== Pages ===============================

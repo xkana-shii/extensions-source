@@ -142,7 +142,7 @@ abstract class KeyoappV2 : KeyoappBase() {
             description = MarkdownDescription.Builder()
                 .description(document.selectFirst("#series-desc"), keepNewlines = true)
                 .build(),
-            genre = document.select("a[href*=\"?browse&tag\"]").eachText().joinToString().ifBlank { null },
+            genres = document.select("a[href*=\"?browse&tag\"]").eachText(),
         )
     }
 
@@ -169,6 +169,7 @@ abstract class KeyoappV2 : KeyoappBase() {
                     setUrlWithoutDomain(element.absUrl("href"))
                     name = if (locked) "🔒 $label" else label
                     element.attr("data-ch-date").toLongOrNull()?.let { dateUpload = it * 1000 }
+                    thumbnail = element.absUrl("data-ch-cover").ifEmpty { null }?.let { SChapter.Thumbnail(it) }
                 }
             }
     }

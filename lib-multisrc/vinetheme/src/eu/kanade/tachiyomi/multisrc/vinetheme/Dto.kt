@@ -191,13 +191,13 @@ class MangaDto(
         }
         status = this@MangaDto.status.toSMangaStatus()
         this.author = author
-        genre = buildList {
+        genres = buildList {
             type.takeIf { it.isNotBlank() }?.let { add(it.toLabel()) }
             origin.takeIf { it.isNotBlank() }?.let { add(it.toLabel()) }
             if (isMature) add("Mature")
             addAll(this@MangaDto.genres.map { it.displayName })
             addAll(tags.map { it.displayName })
-        }.distinct().joinToString()
+        }.distinct()
         description = MarkdownDescription.Builder()
             // Scored out of 10, shown by the site as five stars
             .rating(this@MangaDto.rating.takeIf { it > 0 }?.div(2), max = 5, votes = ratingCount)
@@ -245,13 +245,14 @@ class ChapterDto(
     private val number: Double,
     private val title: String?,
     private val publishedAt: String?,
+    private val coverImage: String? = null,
     val isLocked: Boolean = false,
     private val coinPrice: Int = if (isLocked) 1 else 0,
 ) {
     val chapterNumber: Float
         get() = number.toFloat()
 
-    fun toSChapter(manga: SManga, team: String?): SChapter = SChapter.create().apply {
+    fun toSChapter(manga: SManga, team: String?, baseUrl: String): SChapter = SChapter.create().apply {
         val numberString = this@ChapterDto.number.toString().removeSuffix(".0")
         name = if (title.isNullOrBlank() || title == numberString) "Chapter $numberString" else title
         if (isLocked) {
@@ -260,7 +261,7 @@ class ChapterDto(
             name = "\uD83D\uDD13 $name"
         }
         dateUpload = Instant.tryParse(publishedAt)
-        scanlator = team
+        scanlators = listOfNotNull(team)
         this.chapterNumber = this@ChapterDto.chapterNumber
         val mangaSlug = manga.memo["slug"]?.string.orEmpty()
         url = id
@@ -269,6 +270,17 @@ class ChapterDto(
             put("slug", mangaSlug)
             put("number", numberString)
             put("isLocked", isLocked)
+        }
+        // The cover is the chapter's first page, a full-height strip: resized by the site's image optimizer as its
+        // own chapter list does, shown cropped in a 40x56 box
+        thumbnail = coverImage?.ifEmpty { null }?.let {
+            val url = baseUrl.toHttpUrl().newBuilder()
+                .addPathSegments("_next/image")
+                .addQueryParameter("url", it)
+                .addQueryParameter("w", "256")
+                .addQueryParameter("q", "75")
+                .build()
+            SChapter.Thumbnail(url.toString(), 5.0 / 7)
         }
     }
 }
