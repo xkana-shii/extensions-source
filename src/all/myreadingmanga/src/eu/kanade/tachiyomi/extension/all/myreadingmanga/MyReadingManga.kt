@@ -1,7 +1,5 @@
-
 package eu.kanade.tachiyomi.extension.all.myreadingmanga
 
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
@@ -21,97 +19,55 @@ import keiyoushi.source.model.Page
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.source.model.SMangaUpdate
+import keiyoushi.source.model.getUrlWithoutDomain
+import keiyoushi.utils.MarkdownDescription
 import keiyoushi.utils.applicationContext
 import keiyoushi.utils.asJsoup
 import keiyoushi.utils.getPreferencesLazy
 import keiyoushi.utils.parseAs
+import keiyoushi.utils.selectLast
 import keiyoushi.utils.toJsonElement
 import keiyoushi.utils.tryParseDate
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import okhttp3.FormBody
 import okhttp3.Headers
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
+import org.jsoup.parser.Parser
 import java.io.IOException
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val dateFormat = DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.US)
-private val shortDateFormat = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
 
 @Source
 abstract class MyReadingManga :
     KeiSource(),
     ConfigurableSource {
 
-    private val siteLang: String
-        get() = when (lang) {
-            "ar" -> "Arabic"
-            "id" -> "Indonesia"
-            "zh" -> "Chinese"
-            "zh-hant" -> "Traditional-Chinese"
-            "hr" -> "Croatian"
-            "en" -> "English"
-            "fil" -> "Filipino"
-            "fr" -> "French"
-            "de" -> "German"
-            "hu" -> "Hungarian"
-            "it" -> "Italian"
-            "ja" -> "Japanese"
-            "ko" -> "Korean"
-            "lt" -> "Lithuanian"
-            "fa" -> "Persian"
-            "pl" -> "Polish"
-            "pt-BR" -> "Portuguese"
-            "pt" -> "Portuguese"
-            "ru" -> "Russian"
-            "sk" -> "Slovak"
-            "es" -> "Spanish"
-            "sv" -> "Swedish"
-            "th" -> "Thai"
-            "tr" -> "Turkish"
-            "vi" -> "Vietnamese"
-            else -> lang
-        }
-
-    private val latestLang: String get() = if (lang == "ja") "jp" else siteLang
-
-    // Basic Info
-    override fun Headers.Builder.configureHeaders(): Headers.Builder = set("User-Agent", USER_AGENT)
-        .add("X-Requested-With", randomString((1..20).random()))
-
     // KNS
     private val preferences by getPreferencesLazy()
-
-    private val credentials: Credential
-        get() = Credential(
-            username = preferences.getString(USERNAME_PREF, "") ?: "",
-            password = preferences.getString(PASSWORD_PREF, "") ?: "",
-        )
-
-    private class Credential(val username: String, val password: String)
     // KNS
 
-    override fun OkHttpClient.Builder.configureClient() = addInterceptor { chain ->
-        val request = chain.request()
-        val headers = request.headers.newBuilder().apply {
-            removeAll("X-Requested-With")
-        }.build()
+    private val langSlug get() = LANG_SLUGS.getValue(lang)
 
-        chain.proceed(request.newBuilder().headers(headers).build())
+    private var langTermId: Int? = null
+
+    // Random value for the WebView, stripped from the app's own requests
+    override fun Headers.Builder.configureHeaders(): Headers.Builder = set("X-Requested-With", List((1..20).random()) { (('a'..'z') + ('A'..'Z')).random() }.joinToString(""))
+
+    override fun OkHttpClient.Builder.configureClient() = addInterceptor { chain ->
+        chain.proceed(chain.request().newBuilder().removeHeader("X-Requested-With").build())
     }
         // KNS
         .addInterceptor(LoginInterceptor())
-    // KNS
 
-    override val supportsLatest = true
-
-    // KNS
     private inner class LoginInterceptor : Interceptor {
         override fun intercept(chain: Interceptor.Chain): Response {
             val request = chain.request()
@@ -121,11 +77,10 @@ abstract class MyReadingManga :
                 return chain.proceed(request)
             }
 
-            val username = credentials.username
-            val password = credentials.password
+            val username = preferences.getString(USERNAME_PREF, "").orEmpty()
+            val password = preferences.getString(PASSWORD_PREF, "").orEmpty()
 
-            val cookies = client.cookieJar.loadForRequest(request.url)
-            val hasLoginCookie = cookies.any { it.name.startsWith("wordpress_logged_in_") }
+            val hasLoginCookie = client.cookieJar.loadForRequest(request.url).any { it.name.startsWith("wordpress_logged_in_") }
 
             if (!hasLoginCookie && username.isNotBlank() && password.isNotBlank()) {
                 val loginBody = FormBody.Builder()
@@ -166,35 +121,74 @@ abstract class MyReadingManga :
         }
     }
 
-    // Preference Screen
     override fun setupPreferenceScreen(screen: PreferenceScreen) {
-        val usernamePref = EditTextPreference(screen.context).apply {
+        EditTextPreference(screen.context).apply {
             key = USERNAME_PREF
             title = "Username"
             summary = "Enter your username"
-        }
-        val passwordPref = EditTextPreference(screen.context).apply {
+        }.let(screen::addPreference)
+        EditTextPreference(screen.context).apply {
             key = PASSWORD_PREF
             title = "Password"
             summary = "Enter your password"
             setOnBindEditTextListener { et ->
                 et.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             }
-        }
-        screen.addPreference(usernamePref)
-        screen.addPreference(passwordPref)
+        }.let(screen::addPreference)
     }
     // KNS
 
-    // Popular - Random
     override suspend fun getPopularMangaList(page: Int): MangasPage {
-        val document = client.get("$baseUrl/page/$page/?s=&ep_sort=rand&ep_filter_lang=$siteLang", Fetch.DOCUMENT).asJsoup() // Random Manga as returned by search
-        return searchMangaParse(document)
+        val termId = langTermId ?: client.get(
+            baseUrl.toHttpUrl().newBuilder()
+                .addPathSegments("wp-json/wp/v2/lang")
+                .addQueryParameter("slug", langSlug)
+                .addQueryParameter("_fields", "id")
+                .build(),
+            Fetch.XHR,
+        ).parseAs<List<LangTerm>>().firstOrNull()?.id?.also { langTermId = it }
+            ?: throw Exception("Language $langSlug not found")
+
+        val url = baseUrl.toHttpUrl().newBuilder()
+            .addPathSegments("wp-json/wordpress-popular-posts/v1/popular-posts")
+            .addQueryParameter("range", "last7days")
+            .addQueryParameter("taxonomy", "lang")
+            .addQueryParameter("term_id", termId.toString())
+            .addQueryParameter("limit", POPULAR_LIMIT.toString())
+            .addQueryParameter("offset", ((page - 1) * POPULAR_LIMIT).toString())
+            .addQueryParameter("_embed", "wp:featuredmedia")
+            .addQueryParameter("_fields", "link,title,class_list,_links,_embedded")
+            .build()
+        val posts = client.get(url, Fetch.XHR).parseAs<List<PopularPost>>()
+        val mangas = posts.filterNot { "category-video" in it.classList }.map { post ->
+            SManga(
+                url = getUrlWithoutDomain(post.link),
+                title = cleanTitle(Parser.unescapeEntities(post.title.rendered, false)),
+                thumbnailUrl = post.embedded?.featuredMedia?.firstOrNull()?.sourceUrl,
+            )
+        }
+        return MangasPage(mangas, posts.size == POPULAR_LIMIT)
     }
 
-    // Latest
     override suspend fun getLatestMangaList(page: Int): MangasPage {
-        val document = client.get("$baseUrl/lang/${latestLang.lowercase()}" + if (page > 1) "/page/$page/" else "", Fetch.DOCUMENT).asJsoup() // Home Page - Latest Manga
+        val url = baseUrl.toHttpUrl().newBuilder()
+            .addPathSegments("lang/$langSlug/")
+            .apply { if (page > 1) addPathSegments("page/$page/") }
+            .build()
+        return searchMangaParse(client.get(url, Fetch.DOCUMENT).asJsoup())
+    }
+
+    override suspend fun getSearchMangaList(page: Int, query: String, filters: FilterList): MangasPage {
+        val url = baseUrl.toHttpUrl().newBuilder()
+            .addPathSegments("page/$page/")
+            .addQueryParameter("s", query)
+            .apply { filters.filterIsInstance<UrlFilter>().forEach { it.addToUrl(this) } }
+            .build()
+        return searchMangaParse(client.get(url, Fetch.DOCUMENT).asJsoup())
+    }
+
+    private fun searchMangaParse(document: Document): MangasPage {
+        // video posts have no readable pages
         val mangas = document.select("article:not(.category-video)").map { element ->
             buildManga(element.selectFirst("a[rel]")!!, element.selectFirst("a.entry-image-link img"))
         }
@@ -202,226 +196,173 @@ abstract class MyReadingManga :
         return MangasPage(mangas, hasNextPage)
     }
 
-    // Search
-    override suspend fun getSearchMangaList(page: Int, query: String, filters: FilterList): MangasPage {
-        val filterList = if (filters.isEmpty()) getFilterList() else filters
-
-        val uri = Uri.parse("$baseUrl/page/$page/").buildUpon()
-            .appendQueryParameter("s", query)
-        filterList.forEach { filter ->
-            if (filter is UriFilter) {
-                filter.addToUri(uri)
-            }
-            if (filter is SearchSortTypeList) {
-                uri.appendQueryParameter("ep_sort", listOf("date", "date_asc", "rand", "")[filter.state])
-            }
-        }
-
-        return searchMangaParse(client.get(uri.toString(), Fetch.DOCUMENT).asJsoup())
-    }
-
-    private var mangaParsedSoFar = 0
-
-    private fun searchMangaParse(document: Document): MangasPage {
-        if (document.location().contains("/page/1")) mangaParsedSoFar = 0
-        val articles = document.select("article")
-        mangaParsedSoFar += articles.size
-        // video posts have no readable pages
-        val mangas = articles.filterNot { it.hasClass("category-video") }.map { element ->
-            buildManga(element.selectFirst("a[rel]")!!, element.selectFirst("a.entry-image-link img"))
-        }
-        val totalResults = TOTAL_RESULTS_REGEX.find(document.selectFirst(".ep-search-count")?.text() ?: "")?.groupValues?.get(1)?.replace(",", "")?.toIntOrNull() ?: 0
-        return MangasPage(mangas, mangaParsedSoFar < totalResults)
-    }
-
-    // Build Manga From Element
-    private fun buildManga(titleElement: Element, thumbnailElement: Element?): SManga {
-        val manga = SManga.create().apply {
-            setUrlWithoutDomain(titleElement.absUrl("href"))
-            title = cleanTitle(titleElement.text())
-        }
-        if (thumbnailElement != null) manga.thumbnailUrl = getThumbnail(getImage(thumbnailElement))
-        return manga
-    }
+    private fun buildManga(titleElement: Element, thumbnailElement: Element?): SManga = SManga(
+        url = getUrlWithoutDomain(titleElement.absUrl("href")),
+        title = cleanTitle(titleElement.text()),
+        // Full-size image of the resized listing thumbnail
+        thumbnailUrl = thumbnailElement?.let(::getImage)?.replace(THUMBNAIL_SIZE_REGEX, ""),
+    )
 
     private fun getImage(element: Element): String? {
-        val url = when {
-            element.attr("data-src").contains(EXTENSION_REGEX) -> element.attr("abs:data-src")
-            element.attr("data-cfsrc").contains(EXTENSION_REGEX) -> element.attr("abs:data-cfsrc")
-            element.attr("src").contains(EXTENSION_REGEX) -> element.attr("abs:src")
-            else -> element.attr("abs:data-lazy-src")
+        val url = listOf("data-src", "data-cfsrc", "src")
+            .firstOrNull { element.attr(it).contains(EXTENSION_REGEX) }
+            ?.let(element::absUrl)
+            ?: element.absUrl("data-lazy-src")
+        return url.takeIf { URLUtil.isValidUrl(it) }
+    }
+
+    private fun String.slug() = toHttpUrl().pathSegments.last { it.isNotEmpty() }
+
+    private fun cleanTitle(title: String): String {
+        val withoutTags = title.replace(TITLE_REGEX, "").trim()
+        return withoutTags.substringBeforeLast("(").trim().ifEmpty { withoutTags }
+    }
+
+    override suspend fun getMangaByUrl(url: HttpUrl): SManga? {
+        if (url.host != baseUrl.toHttpUrl().host) return null
+        val slug = url.pathSegments.first().ifEmpty { return null }
+        val manga = SManga(url = "/$slug/", title = "")
+        val response = client.get(getMangaUrl(manga), Fetch.DOCUMENT, ensureSuccess = false)
+        if (!response.isSuccessful) {
+            response.close()
+            return null
         }
-
-        return if (URLUtil.isValidUrl(url)) url else null
+        val document = response.asJsoup()
+        // Unknown paths redirect to a guessed post
+        val isPost = document.body().hasClass("single-post") && document.selectFirst("article.category-video") == null
+        if (document.location().toHttpUrl().pathSegments.first() != slug || !isPost) return null
+        return manga.apply {
+            parseDetails(document)
+            initialized = true
+        }
     }
 
-    // removes resizing
-    private fun getThumbnail(thumbnailUrl: String?): String? {
-        thumbnailUrl ?: return null
-        val url = thumbnailUrl.substringBeforeLast("-") + "." + thumbnailUrl.substringAfterLast(".")
-        return if (URLUtil.isValidUrl(url)) url else null
-    }
-
-    // cleans up the name removing author and language from the title
-    private fun cleanTitle(title: String) = title.replace(TITLE_REGEX, "").replace(Regex("""\s+"""), " ").trim()
-
-    private fun cleanAuthor(author: String) = author.substringAfter("[").substringBefore("]").trim()
-
-    // Manga Details
     override suspend fun getMangaUpdate(
         manga: SManga,
         chapters: List<SChapter>,
         fetchDetails: Boolean,
         fetchChapters: Boolean,
     ): SMangaUpdate {
-        if (!fetchDetails && !fetchChapters) return SMangaUpdate(manga, chapters)
-
-        val needCover = fetchDetails &&
-            (manga.thumbnailUrl?.let { url -> client.get(url, Fetch.IMAGE, ensureSuccess = false).use { !it.isSuccessful } } ?: true)
-
         val document = client.get(getMangaUrl(manga), Fetch.DOCUMENT).asJsoup()
-
-        val updatedManga = if (fetchDetails) {
-            mangaDetailsParse(document, needCover).apply { initialized = true }
-        } else {
-            manga
-        }
-
-        return SMangaUpdate(
-            updatedManga,
-            if (fetchChapters) chapterListParse(document) else chapters,
-        )
+        return SMangaUpdate(manga.apply { parseDetails(document) }, chapterListParse(document))
     }
 
-    private suspend fun mangaDetailsParse(document: Document, needCover: Boolean): SManga = SManga.create().apply {
-        title = cleanTitle(document.selectFirst("h1")?.text() ?: "")
-        author = cleanAuthor(document.selectFirst("h1")?.text() ?: "")
-        artist = author
-        genres = document.select(".entry-header p a[href*=genre], [href*=tag], span.entry-categories a").map { it.text() }
-        val basicDescription = document.selectFirst("h1")?.text()
-        // too troublesome to achieve 100% accuracy assigning scanlator group during chapterListParse
-        val scanlatedBy = document.selectFirst(".entry-terms:has(a[href*=group])")
-            ?.select("a[href*=group]")?.joinToString(prefix = "Scanlated by: ") { it.text() }
-        val extendedDescription = document.select(".entry-content p:not(p:containsOwn(|)):not(.chapter-class + p)").joinToString("\n") { it.text() }
-        description = listOfNotNull(basicDescription, scanlatedBy, extendedDescription).joinToString("\n").trim()
-        status = when (document.selectFirst("a[href*=status]")?.text()) {
+    private fun SManga.parseDetails(document: Document) {
+        val header = document.selectFirst("header.entry-header")!!
+        val heading = header.selectFirst("h1")!!.text()
+        val creators = header.select(".entry-creator a").joinToString { it.text() }.ifEmpty { null }
+        title = cleanTitle(heading)
+        document.selectFirst("meta[property=og:image]")?.absUrl("content")?.let { thumbnailUrl = it }
+        author = creators
+        artist = creators
+        status = when (header.selectFirst("a[href*=/status/]")?.text()) {
             "Ongoing" -> SManga.Status.ONGOING
             "Completed" -> SManga.Status.COMPLETED
             "Licensed" -> SManga.Status.LICENSED
-            "Dropped" -> SManga.Status.CANCELLED
-            "Discontinued" -> SManga.Status.CANCELLED
             "Hiatus" -> SManga.Status.ON_HIATUS
+            "Dropped", "Discontinued" -> SManga.Status.CANCELLED
             else -> SManga.Status.UNKNOWN
         }
-
-        if (needCover) {
-            thumbnailUrl = client.get("$baseUrl/?s=${document.location()}", Fetch.DOCUMENT).asJsoup()
-                .selectFirst("div.ep-search-content div.entry-content img")
-                ?.let {
-                    getThumbnail(getImage(it))
-                }
-        }
+        description = MarkdownDescription.Builder()
+            .description(heading)
+            // Groups aren't listed per part
+            .field("Scanlated by", header.select("a[href*=/group/]").map { it.text() })
+            .description(document.select(".entry-content p:not(p:containsOwn(|)):not(.chapter-class + p)").joinToString("\n\n") { it.text() })
+            .build()
+        genres = header.select(".entry-categories a, a[href*=/genre/], .entry-tags a").map { it.text() }
     }
 
-    // Start Chapter Get
     private fun chapterListParse(document: Document): List<SChapter> {
-        val chapters = mutableListOf<SChapter>()
-
-        val rawDate = document.selectFirst(".entry-time")?.text()
-        val date = dateFormat.tryParseDate(rawDate).takeIf { it != 0L }
-            ?: shortDateFormat.tryParseDate(rawDate)
-
-        // create first chapter since its on main manga page
-        chapters.add(createChapter("1", document.location(), date, "Ch. 1"))
-        // see if there are multiple chapters or not
-        val lastChapterNumber = document.select("a[class=page-numbers]").last()?.text()?.toIntOrNull()
-        if (lastChapterNumber != null) {
-            // There are entries with more chapters but those never show up,
-            // so we take the last one and loop it to get all hidden ones.
-            // Example: 1 2 3 4 .. 7 8 9 Next
-            for (i in 2..lastChapterNumber) {
-                chapters.add(createChapter(i.toString(), document.location(), date, "Ch. $i"))
-            }
+        val date = dateFormat.tryParseDate(document.selectFirst(".entry-time")?.text())
+        // Last part number of a pagination that elides the middle ones (1 2 3 4 .. 7 8 9 Next)
+        val lastPart = document.selectLast("a[class=page-numbers]")?.text()?.toIntOrNull() ?: 1
+        return (lastPart downTo 1).map { part ->
+            SChapter(url = getUrlWithoutDomain("${document.location()}/$part"), name = "Part $part", dateUpload = date)
         }
-        chapters.reverse()
-        return chapters
     }
 
-    private fun createChapter(pageNumber: String, mangaUrl: String, date: Long, chname: String): SChapter {
-        val chapter = SChapter.create()
-        chapter.setUrlWithoutDomain("$mangaUrl/$pageNumber")
-        chapter.name = chname
-        chapter.dateUpload = date
-        return chapter
-    }
-
-    // Pages
     override suspend fun getPageList(chapter: SChapter): List<Page> {
         val document = client.get(getChapterUrl(chapter), Fetch.DOCUMENT).asJsoup()
-        return (document.select("div.entry-content img") + document.select("div.separator img[data-src]"))
+        // Linked images are ad banners
+        return (document.select("div.entry-content img:not(a img)") + document.select("div.separator img[data-src]"))
             .mapNotNull { getImage(it) }
             .distinct()
             .mapIndexed { i, url -> Page(i, imageUrl = url) }
     }
 
-    // Filter Parsing, grabs pages as document and filters out Genres, Popular Tags, and Categories, Parings, and Scan Groups
     override val supportsFilterFetching get() = true
 
     override suspend fun fetchFilterData(): JsonElement {
-        suspend fun fetchFilter(url: String, css: String): List<Pair<String, String>> = client.get(url, Fetch.DOCUMENT).asJsoup()
-            .select(css)
-            .map { Pair(it.text(), it.attr("href").split("/").dropLast(1).lastOrNull() ?: "") }
+        suspend fun fetchTermIndex(path: String): List<Pair<String, String>> = client.get(baseUrl.toHttpUrl().resolve("/$path/")!!, Fetch.DOCUMENT).asJsoup()
+            .select(".tag-groups-alphabetical-index a")
+            .map { it.selectFirst(".tag-groups-label")!!.text() to it.absUrl("href").slug() }
+
+        // Genres the site's search filters by; it leaves hidden ones out of the sitemap
+        val listedGenres = client.get(baseUrl.toHttpUrl().resolve("/genre-sitemap.xml")!!, Fetch.DOCUMENT).asJsoup(Parser.xmlParser())
+            .select("loc")
+            .map { it.text().slug() }
+            .toSet()
+
+        val genresUrl = baseUrl.toHttpUrl().newBuilder()
+            .addPathSegments("wp-json/wp/v2/genre")
+            .addQueryParameter("per_page", "100")
+            .addQueryParameter("_fields", "name,slug")
+            .build()
 
         return FilterData(
-            genres = fetchFilter(baseUrl, ".tagcloud a[href*=/genre/]"),
-            tags = fetchFilter("$baseUrl/tags/", ".tag-groups-alphabetical-index a"),
-            categories = fetchFilter("$baseUrl/cats/", ".tag-groups-alphabetical-index a"),
-            pairings = fetchFilter("$baseUrl/pairing/", ".tag-groups-alphabetical-index a"),
-            groups = fetchFilter("$baseUrl/group/", ".tag-groups-alphabetical-index a"),
+            genres = client.get(genresUrl, Fetch.XHR)
+                .parseAs<List<Term>>()
+                .filter { it.slug in listedGenres }
+                .map { Parser.unescapeEntities(it.name, false) to it.slug },
+            tags = fetchTermIndex("tags"),
+            categories = fetchTermIndex("cats"),
+            pairings = fetchTermIndex("pairing"),
+            groups = fetchTermIndex("group"),
         ).toJsonElement()
     }
 
-    // Generates the filter lists for app
     override fun getFilterList(data: JsonElement?): FilterList {
         val filters = mutableListOf<Filter<*>>(
-            EnforceLanguageFilter(siteLang),
-            SearchSortTypeList(),
+            EnforceLanguageFilter(langSlug),
+            SortFilter(),
+            StatusFilter(),
         )
 
         data?.parseAs<FilterData>()?.also {
-            filters += GenreFilter(it.genres.toTypedArray())
-            filters += TagFilter(it.tags.toTypedArray())
-            filters += CatFilter(it.categories.toTypedArray())
-            filters += PairingFilter(it.pairings.toTypedArray())
-            filters += ScanGroupFilter(it.groups.toTypedArray())
+            filters += GenreFilter(it.genres)
+            filters += TagFilter(it.tags)
+            filters += CatFilter(it.categories)
+            filters += PairingFilter(it.pairings)
+            filters += ScanGroupFilter(it.groups)
         }
 
         return FilterList(filters)
     }
 
-    @Serializable
-    class FilterData(
-        val genres: List<Pair<String, String>>,
-        val tags: List<Pair<String, String>>,
-        val categories: List<Pair<String, String>>,
-        val pairings: List<Pair<String, String>>,
-        val groups: List<Pair<String, String>>,
-    )
-
     companion object {
         // KNS
         private const val USERNAME_PREF = "MYREADINGMANGA_USERNAME"
         private const val PASSWORD_PREF = "MYREADINGMANGA_PASSWORD"
-        private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Mobile Safari/537.36"
         // KNS
 
+        private const val POPULAR_LIMIT = 30
+        private val LANG_SLUGS = mapOf(
+            "ar" to "arabic",
+            "id" to "bahasa",
+            "zh" to "chinese",
+            "en" to "english",
+            "de" to "german",
+            "it" to "italian",
+            "ja" to "jp",
+            "ko" to "korean",
+            "pt-BR" to "portuguese",
+            "ru" to "russian",
+            "es" to "spanish",
+            "tr" to "turkish",
+            "vi" to "vietnamese",
+        )
+        private val THUMBNAIL_SIZE_REGEX = Regex("""-\d+x\d+(?=\.\w+$)""")
         private val EXTENSION_REGEX = Regex("""\.(jpg|png|jpeg|webp)""")
-        private val TITLE_REGEX = Regex("""^\s*\[[^]]*]\s*|\s*\[[^]]*].*$""")
-        private val TOTAL_RESULTS_REGEX = Regex("""([\d,]+)""")
-    }
-
-    private fun randomString(length: Int): String {
-        val charPool = ('a'..'z') + ('A'..'Z')
-        return List(length) { charPool.random() }.joinToString("")
+        private val TITLE_REGEX = Regex("""\[[^]]*]""")
     }
 }
