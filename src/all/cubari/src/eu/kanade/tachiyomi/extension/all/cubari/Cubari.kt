@@ -331,7 +331,7 @@ abstract class Cubari :
         chapterDto: ChapterDto,
         chapter: SChapter,
     ): JsonElement? {
-        val scanlator = chapter.scanlator
+        val scanlator = chapter.scanlators.firstOrNull()
             .orEmpty()
             .ifEmpty { "default" }
 
@@ -733,8 +733,9 @@ abstract class Cubari :
                 }
 
                 SChapter.create().apply {
-                    scanlator = series.groups[groupNum]
-                        ?.ifEmpty { null }
+                    scanlators = listOfNotNull(
+                        series.groups[groupNum]?.ifEmpty { null },
+                    )
 
                     chapterNumber = chapterNum.toFloatOrNull()
                         ?: -1f

@@ -1159,15 +1159,14 @@ abstract class Lezhin :
                         manga.artist
                     }
 
-                genre =
+                genres =
                     if (
                         tags
                             .isNotEmpty()
                     ) {
                         tags
-                            .joinToString(", ")
                     } else {
-                        manga.genre
+                        manga.genres
                     }
 
                 this.status =

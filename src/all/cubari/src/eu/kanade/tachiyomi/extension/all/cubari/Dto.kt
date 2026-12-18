@@ -95,13 +95,13 @@ private fun createManga(
     // KNS
     this.description = description?.substringBefore("Status: ")?.trim() ?: Cubari.DESCRIPTION_FALLBACK
 
-    genre = description?.let {
-        if (it.contains("Tags: ")) {
-            it.substringAfter("Tags: ")
-        } else {
-            ""
-        }
-    } ?: ""
+    genres = description
+        ?.takeIf { "Tags: " in it }
+        ?.substringAfter("Tags: ")
+        ?.split(",")
+        ?.map { it.trim() }
+        ?.filter { it.isNotEmpty() }
+        .orEmpty()
 
     status = when {
         description?.contains("Status: Completed", ignoreCase = true) == true -> SManga.Status.COMPLETED
