@@ -43,12 +43,18 @@ class Manga(
         thumbnailUrl = coverUrl
         author = this@Manga.author.takeIfValid()
         artist = this@Manga.artist.takeIfValid()
+        rating = SManga.Rating.of(this@Manga.rating?.takeIf { it > 0 }, max = 5)
+        altTitles = (listOfNotNull(titleAr) + this@Manga.altTitles).filterNot { it.equals(title, ignoreCase = true) }
         description = MarkdownDescription.Builder()
-            .rating(this@Manga.rating?.takeIf { it > 0 }, max = 5)
             .description(this@Manga.description)
-            .altTitles((listOfNotNull(titleAr) + this@Manga.altTitles).filterNot { it.equals(title, ignoreCase = true) })
             .build()
         genres = getGenres()
+        originalLanguage = when (type) {
+            "manga" -> "ja"
+            "manhwa" -> "ko"
+            "manhua" -> "zh"
+            else -> null
+        }
         status = getStatus()
         initialized = true
     }
@@ -56,9 +62,11 @@ class Manga(
     private fun String?.takeIfValid(): String? = this?.takeUnless { it.isBlank() || it.equals("unknown", true) }
 
     private fun getStatus() = when (status) {
-        "ongoing", "coming_soon" -> SManga.Status.ONGOING
+        "ongoing" -> SManga.Status.ONGOING
+        "coming_soon" -> SManga.Status.UPCOMING
         "completed" -> SManga.Status.COMPLETED
-        "cancelled", "dropped" -> SManga.Status.CANCELLED
+        "cancelled" -> SManga.Status.CANCELLED
+        "dropped" -> SManga.Status.DROPPED
         else -> SManga.Status.UNKNOWN
     }
 
@@ -77,7 +85,7 @@ class Manga(
 class Chapter(
     private val id: String,
     private val title: String,
-    private val number: Float,
+    private val number: Double,
     private val createdAt: String,
 ) {
 
@@ -86,7 +94,7 @@ class Chapter(
         url = "$slug/$numberText"
         val baseName = "الفصل $numberText"
         name = if (title == baseName) baseName else "$baseName - $title"
-        chapterNumber = this@Chapter.number
+        number = this@Chapter.number
         dateUpload = Instant.tryParse(createdAt)
         memo = buildJsonObject { put("id", id) }
     }

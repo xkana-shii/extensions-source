@@ -73,9 +73,9 @@ class ContentDto(
         banner = metadata?.coverBackdrop.toImageUrl(siteHost)
         author = metadata?.author
         artist = metadata?.artist
+        altTitles = listOfNotNull(metadata?.originalTitle) + metadata?.altTitles.orEmpty()
         description = MarkdownDescription.Builder()
             .description(this@ContentDto.description)
-            .altTitles(listOfNotNull(metadata?.originalTitle) + metadata?.altTitles.orEmpty(), "عناوين بديلة")
             .build()
         genres = buildList {
             add(type.replaceFirstChar(Char::titlecase))
@@ -85,6 +85,13 @@ class ContentDto(
                 meta.genres?.let { addAll(it) }
                 meta.tags?.let { addAll(it) }
             }
+        }
+        originalLanguage = when (metadata?.origin ?: type) {
+            "japanese", "manga" -> "ja"
+            "korean", "manhwa" -> "ko"
+            "chinese", "manhua" -> "zh"
+            "english" -> "en"
+            else -> null
         }
         status = when (progress?.trim()) {
             "مستمر" -> SManga.Status.ONGOING
@@ -142,11 +149,11 @@ class ChapterDto(
         url = id.toString(),
         name = buildString {
             append("\u200F")
-            if (isLocked) append("🔒 ")
             append("الفصل ", number)
             title?.takeIf { it.isNotBlank() && it != number }?.let { append(" \u200F- ", it) }
         },
-        chapterNumber = number.toFloatOrNull() ?: -1f,
+        number = number.toDoubleOrNull() ?: Double.NaN,
+        contentAccess = if (isLocked) SChapter.ContentAccess.Locked else SChapter.ContentAccess.Open,
         scanlators = listOfNotNull(translator),
         dateUpload = Instant.tryParse(publishedAt),
         memo = buildJsonObject {
