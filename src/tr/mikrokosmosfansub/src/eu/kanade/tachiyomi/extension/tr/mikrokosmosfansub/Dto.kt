@@ -39,6 +39,12 @@ class SeriesDto(
         author = this@SeriesDto.author
         artist = this@SeriesDto.artist
         genres = (listOf(type) + this@SeriesDto.genres)
+        originalLanguage = when (type.lowercase()) {
+            "manga" -> "ja"
+            "manhwa" -> "ko"
+            "manhua" -> "zh"
+            else -> null
+        }
         status = when (this@SeriesDto.status) {
             "Devam Ediyor" -> SManga.Status.ONGOING
             "Tamamlandı" -> SManga.Status.COMPLETED
@@ -55,7 +61,7 @@ class ChapterListDto(
 @Serializable
 class ChapterDto(
     val id: String,
-    val number: Float,
+    val number: Double,
     val publishedDate: String? = null,
     private val title: String,
     private val images: List<String> = emptyList(),
@@ -63,7 +69,7 @@ class ChapterDto(
     fun toSChapter(slug: String) = SChapter.create().apply {
         url = "$slug/$id"
         name = title
-        chapterNumber = this@ChapterDto.number
+        number = this@ChapterDto.number
         dateUpload = dateFormat.tryParseDate(publishedDate, zone)
     }
 

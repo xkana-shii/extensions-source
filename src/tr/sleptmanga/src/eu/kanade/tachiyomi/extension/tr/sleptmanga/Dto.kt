@@ -30,11 +30,17 @@ class SeriesDto(
             else -> SManga.Status.UNKNOWN
         }
         genres = this@SeriesDto.genres
+        originalLanguage = when (manga.url.substringAfter('/').substringBefore('/')) {
+            "manga" -> "ja"
+            "manhwa" -> "ko"
+            "manhua" -> "zh"
+            else -> null
+        }
         author = owner?.username
         initialized = true
     }
 
-    fun toSChapterList(encodedPath: String): List<SChapter> = chapters.map { it.toSChapter(encodedPath) }.sortedByDescending { it.chapterNumber }
+    fun toSChapterList(encodedPath: String): List<SChapter> = chapters.map { it.toSChapter(encodedPath) }.sortedByDescending { it.number!! }
 }
 
 @Serializable
@@ -44,7 +50,7 @@ class OwnerDto(
 
 @Serializable
 class ChapterDto(
-    private val number: Float,
+    private val number: Double,
     private val chapterTitle: String? = null,
     private val createdAt: String? = null,
 ) {
@@ -53,7 +59,7 @@ class ChapterDto(
         url = "$encodedPath/$numStr"
         name = chapterTitle?.takeIf { it.isNotBlank() && it != $$"$undefined" }
             ?: "Bölüm $numStr"
-        chapterNumber = this@ChapterDto.number
+        number = this@ChapterDto.number
         dateUpload = Instant.tryParse(createdAt?.removePrefix($$"$D"))
     }
 }

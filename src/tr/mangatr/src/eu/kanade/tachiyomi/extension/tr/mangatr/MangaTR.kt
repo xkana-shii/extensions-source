@@ -174,13 +174,14 @@ abstract class MangaTR : KeiSource() {
             genres = select(".bento-hero-genres a").map { it.text() },
             description = MarkdownDescription.Builder()
                 .description(selectFirst("#manga-desc-content"))
-                .field("Alternatif İsimler", selectFirst("h1.bento-hero-title + div:not(.bento-hero-meta)")?.textOrNull())
                 .build(),
+            altTitles = listOfNotNull(selectFirst("h1.bento-hero-title + div:not(.bento-hero-meta)")?.textOrNull()),
             status = when {
                 statusText == null -> SManga.Status.UNKNOWN
                 statusText.contains("devam") -> SManga.Status.ONGOING
                 statusText.contains("tamamlan") -> SManga.Status.COMPLETED
-                statusText.contains("bırak") || statusText.contains("iptal") -> SManga.Status.CANCELLED
+                statusText.contains("bırak") -> SManga.Status.DROPPED
+                statusText.contains("iptal") -> SManga.Status.CANCELLED
                 statusText.contains("askı") -> SManga.Status.ON_HIATUS
                 else -> SManga.Status.UNKNOWN
             },
