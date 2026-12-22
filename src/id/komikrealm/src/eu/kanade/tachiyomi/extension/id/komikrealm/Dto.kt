@@ -71,10 +71,16 @@ class Series(
         author = names["author"]?.joinToString()
         artist = names["artist"]?.joinToString()
         genres = (listOf(type) + names["genre"].orEmpty())
+        originalLanguage = when (type.lowercase()) {
+            "manga" -> "ja"
+            "manhwa" -> "ko"
+            "manhua" -> "zh"
+            else -> null
+        }
         description = MarkdownDescription.Builder()
             .description(synopsis)
-            .field("Alternative titles", alter)
             .build()
+        altTitles = listOfNotNull(alter)
         status = when (this@Series.status) {
             "on-going" -> SManga.Status.ONGOING
             "end" -> SManga.Status.COMPLETED
@@ -91,10 +97,10 @@ class Chapter(
     @SerialName("created_at") private val createdAt: String? = null,
 ) {
     fun toSChapter(seriesPath: String) = SChapter.create().apply {
-        val number = chapter.toString().removeSuffix(".0")
-        url = "${seriesPath}chapter-$number/"
-        name = "Chapter $number"
-        chapterNumber = chapter.toFloat()
+        val numberString = chapter.toString().removeSuffix(".0")
+        url = "${seriesPath}chapter-$numberString/"
+        name = "Chapter $numberString"
+        number = chapter
         dateUpload = Instant.tryParse(createdAt)
     }
 }

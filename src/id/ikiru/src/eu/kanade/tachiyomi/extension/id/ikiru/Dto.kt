@@ -63,9 +63,9 @@ class IkiruSeriesDetailDto(
             this.title = this@IkiruSeriesDetailDto.title
             this.url = slug
             thumbnailUrl = coverUrl
+            this.altTitles = altTitles
             description = MarkdownDescription.Builder()
                 .description(synopsis?.let { Jsoup.parseBodyFragment(it, baseUrl).body() })
-                .altTitles(altTitles)
                 .build()
             this.status = when (this@IkiruSeriesDetailDto.status?.lowercase()) {
                 "ongoing" -> SManga.Status.ONGOING
@@ -89,7 +89,7 @@ class IkiruLegacyMangaUrlDto(
 
 @Serializable
 class IkiruChapterItemDto(
-    private val chapterNumber: Float,
+    private val chapterNumber: Double,
     private val title: String? = null,
     private val publishedAt: String? = null,
 ) {
@@ -98,7 +98,7 @@ class IkiruChapterItemDto(
         val number = this@IkiruChapterItemDto.chapterNumber.toString().removeSuffix(".0")
         this.url = "/manga/$mangaSlug/chapter-$number"
         this.name = cleanChapterName(number)
-        this.chapterNumber = this@IkiruChapterItemDto.chapterNumber
+        this.number = this@IkiruChapterItemDto.chapterNumber
         this.dateUpload = Instant.tryParse(publishedAt)
     }
 

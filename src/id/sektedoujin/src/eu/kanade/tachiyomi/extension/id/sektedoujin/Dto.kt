@@ -70,15 +70,21 @@ class SeriesDetailsDto(
         author = author?.takeUnless { it == "-" },
         artist = artist?.takeUnless { it == "-" },
         genres = listOfNotNull(type) + genres?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty(),
+        originalLanguage = when (type?.lowercase()) {
+            "manga" -> "ja"
+            "manhwa" -> "ko"
+            "manhua" -> "zh"
+            else -> null
+        },
         status = when (status) {
             "Ongoing" -> SManga.Status.ONGOING
             "Completed" -> SManga.Status.COMPLETED
             "Hiatus" -> SManga.Status.ON_HIATUS
             else -> SManga.Status.UNKNOWN
         },
+        altTitles = altTitle?.split(",").orEmpty(),
         description = MarkdownDescription.Builder()
             .description(synopsis)
-            .altTitles(altTitle?.split(",").orEmpty(), "Judul Alternatif")
             .build(),
     )
 }
@@ -92,7 +98,7 @@ class ChapterDto(
     fun toSChapter(seriesSlug: String) = SChapter(
         url = "/read/$seriesSlug/chapter-$chapterNumber",
         name = title,
-        chapterNumber = NUMBER_REGEX.find(chapterNumber)?.value?.toFloatOrNull() ?: -1f,
+        number = NUMBER_REGEX.find(chapterNumber)?.value?.toDoubleOrNull() ?: Double.NaN,
         dateUpload = Instant.tryParse(publishedAt),
     )
 }

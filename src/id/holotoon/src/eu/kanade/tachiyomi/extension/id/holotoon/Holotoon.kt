@@ -219,7 +219,6 @@ abstract class Holotoon : KeiSource() {
         val description = MarkdownDescription.Builder()
             .description(synopsis?.attr("data-sr")?.ifEmpty { null }?.let { String(Base64.getDecoder().decode(it)) })
             .description(synopsis?.takeUnless { it.hasAttr("data-sr") }, keepNewlines = true)
-            .field("Judul alternatif", document.selectFirst("p:has(> span:containsOwn(Judul alternatif))")?.ownText())
             .build()
 
         val genreElements = detailsRoot?.select("a[href*='genre=']").orEmpty()
@@ -231,6 +230,7 @@ abstract class Holotoon : KeiSource() {
             artist = ARTIST_REGEX.find(metadata)?.groupValues?.getOrNull(1)?.trim()?.takeIf(String::isNotBlank)
             genres = genreElements.map { it.text() }.filter(String::isNotBlank).distinct()
             this.description = description
+            altTitles = listOfNotNull(document.selectFirst("p:has(> span:containsOwn(Judul alternatif))")?.ownText())
             status = parseStatus(detailsRoot ?: document)
             thumbnailUrl = document.select("img")
                 .firstOrNull { it.attr("alt").trim().equals(title, ignoreCase = true) }
@@ -259,7 +259,7 @@ abstract class Holotoon : KeiSource() {
             "ongoing" -> SManga.Status.ONGOING
             "completed" -> SManga.Status.COMPLETED
             "hiatus" -> SManga.Status.ON_HIATUS
-            "dropped" -> SManga.Status.CANCELLED
+            "dropped" -> SManga.Status.DROPPED
             else -> SManga.Status.UNKNOWN
         }
     }
@@ -278,7 +278,7 @@ abstract class Holotoon : KeiSource() {
                     name = row.child(0).select("span").map { it.text().removePrefix("—").trim() }
                         .filter(String::isNotBlank)
                         .joinToString(" - "),
-                    chapterNumber = CHAPTER_NUMBER_REGEX.find(row.attr(numberAttr))?.value?.toFloatOrNull() ?: -1f,
+                    number = CHAPTER_NUMBER_REGEX.find(row.attr(numberAttr))?.value?.toDoubleOrNull() ?: Double.NaN,
                     dateUpload = parseRelativeDate(row.select("span").last()?.text()),
                 )
             }
