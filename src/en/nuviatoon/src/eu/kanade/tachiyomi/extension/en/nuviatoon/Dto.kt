@@ -8,7 +8,6 @@ import keiyoushi.utils.tryParse
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import java.util.Locale
 import kotlin.time.Instant
 
 @Serializable
@@ -53,24 +52,17 @@ internal class ComicDto(
         thumbnailUrl = coverUrl ?: coverThumbUrl
         author = this@ComicDto.author
         artist = this@ComicDto.artist
-        description = buildString {
-            val avg = ratingAvg
-            if (ratingCount > 0 && avg != null) {
-                append("Rating: ")
-                append("%.1f".format(Locale.US, avg).removeSuffix(".0"))
-                append("/5 (")
-                append(ratingCount)
-                append(" ratings)\n\n")
-            }
-            this@ComicDto.description?.let { append(it) }
-            if (!this@ComicDto.altTitles.isNullOrEmpty()) {
-                if (isNotEmpty()) append("\n\n")
-                append("Associated Name(s):\n")
-                this@ComicDto.altTitles.forEach { append("- $it\n") }
-            }
-        }.trim().ifEmpty { null }
+        description = this@ComicDto.description?.trim()?.ifEmpty { null }
+        rating = if (ratingCount > 0) SManga.Rating.of(ratingAvg, max = 5, votes = ratingCount) else null
+        altTitles = this@ComicDto.altTitles.orEmpty()
         genres = (listOfNotNull(type?.lowercase()) + this@ComicDto.genres.orEmpty().map { it.name })
             .map { it.toTitleCase() }
+        originalLanguage = when (type?.lowercase()) {
+            "manga" -> "ja"
+            "manhwa" -> "ko"
+            "manhua" -> "zh"
+            else -> null
+        }
         status = parseStatus(seriesStatus)
     }
 
@@ -80,7 +72,7 @@ internal class ComicDto(
         "ongoing" -> SManga.Status.ONGOING
         "completed" -> SManga.Status.COMPLETED
         "hiatus" -> SManga.Status.ON_HIATUS
-        "dropped" -> SManga.Status.CANCELLED
+        "dropped" -> SManga.Status.DROPPED
         else -> SManga.Status.UNKNOWN
     }
 }
@@ -98,7 +90,7 @@ internal class GenreOptionDto(val slug: String, val name: String)
 internal class ChapterDto(
     private val id: String,
     private val title: String? = null,
-    private val number: Float? = null,
+    private val number: Double?,
     private val publishedAt: String? = null,
     private val priceCoins: Int = 0,
 ) {
@@ -107,10 +99,11 @@ internal class ChapterDto(
     fun toSChapter(slug: String) = SChapter.create().apply {
         val numberString = this@ChapterDto.number?.toString()?.removeSuffix(".0") ?: ""
         val base = title?.takeIf { it.isNotBlank() } ?: "Chapter $numberString".trim()
-        name = if (isLocked) "🔒 $base" else base
+        name = base
+        contentAccess = if (isLocked) SChapter.ContentAccess.Locked else SChapter.ContentAccess.Open
         url = "$slug/chapter/$numberString"
         memo = buildJsonObject { put("chapterId", id) }
-        chapterNumber = this@ChapterDto.number ?: -1f
+        number = this@ChapterDto.number ?: Double.NaN
         dateUpload = Instant.tryParse(publishedAt)
     }
 }
