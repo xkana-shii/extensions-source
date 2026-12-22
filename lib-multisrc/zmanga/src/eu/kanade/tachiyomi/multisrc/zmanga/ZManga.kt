@@ -171,23 +171,19 @@ abstract class ZManga : KeiSource() {
             if (it.isNotEmpty() && it != "-" && genres.none { genre -> genre.contains(it, true) }) {
                 genres = genres + it
             }
-        }
-
-        // add alternative name to manga description
-        document.select(altNameSelector).firstOrNull()?.ownText()?.let {
-            if (it.isNotEmpty()) {
-                description = if (description.isNullOrEmpty()) {
-                    altName + it
-                } else {
-                    description + "\n\n$altName" + it
-                }
+            originalLanguage = when (it.trim().lowercase()) {
+                "manga" -> "ja"
+                "manhwa" -> "ko"
+                "manhua" -> "zh"
+                else -> null
             }
         }
+
+        altTitles = listOfNotNull(document.selectFirst(altNameSelector)?.ownText())
     }
 
     open val seriesTypeSelector = "div.block span.type"
     open val altNameSelector = ".series-title span"
-    open val altName = "Alternative Name: "
 
     // ============================= Chapters ==============================
 
