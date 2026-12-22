@@ -64,10 +64,8 @@ class SMangaDto(
         url = id
         title = this@SMangaDto.title
         thumbnailUrl = cover
-        description = buildString {
-            append(this@SMangaDto.description)
-            append("\n\nАльтернативні назви: ${alternativeTitles?.joinToString(",")}")
-        }
+        description = this@SMangaDto.description
+        altTitles = alternativeTitles?.toList().orEmpty()
         author = authorRef?.joinToString { it.name.toString() }?.takeIf { it.isNotBlank() }
         artist = illustratorRef?.joinToString { it.name.toString() }?.takeIf { it.isNotBlank() }
         genres = buildList {
@@ -76,8 +74,14 @@ class SMangaDto(
             this@SMangaDto.genres?.map { it }?.let { addAll(it) }
             tags?.map { it }?.let { addAll(it) }
         }
+        originalLanguage = when (type) {
+            "manga" -> "ja"
+            "manhwa" -> "ko"
+            "manhua" -> "zh"
+            else -> null
+        }
         status = when (translationStatus) {
-            "Покинуто" -> SManga.Status.CANCELLED
+            "Покинуто" -> SManga.Status.DROPPED
             "Завершено" -> SManga.Status.COMPLETED
             "Перекладається" -> SManga.Status.ONGOING
             else -> SManga.Status.UNKNOWN
@@ -94,7 +98,7 @@ class SMangaStaffDto(
 class ChapterResponseDto(
     @SerialName("_id") val id: String,
     private val title: String,
-    private val chapterNumber: Float,
+    private val chapterNumber: Double,
     private val volumeNumber: Int,
     private val chapterName: String? = null,
     private val createdAt: String? = null,
@@ -108,7 +112,8 @@ class ChapterResponseDto(
         name = "Том $vol Розділ $num ${chapterName ?: ""}"
         url = "$id/$num/$title"
         dateUpload = Instant.parseOrNull(time)?.toEpochMilliseconds() ?: 0L
-        chapterNumber = this@ChapterResponseDto.chapterNumber
+        volume = volumeNumber
+        number = this@ChapterResponseDto.chapterNumber
         scanlators = teams?.mapNotNull { it.name }.orEmpty()
     }
 }

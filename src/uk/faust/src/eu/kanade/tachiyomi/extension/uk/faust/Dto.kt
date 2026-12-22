@@ -95,11 +95,10 @@ class SMangaDto(
         url = slug
         title = name
         thumbnailUrl = coverImageUrl
-        description = buildString {
-            append(this@SMangaDto.description)
-            append("\n\nАльтернативні назви: $englishName")
-            append("\nРейтинг: ${"%.2f".format(averageRating)}/5 ($votesCount), В закладках: $bookmarksCount")
-        }
+        description = this@SMangaDto.description
+        altTitles = listOfNotNull(englishName)
+        rating = SManga.Rating.of(averageRating, max = 5, votes = votesCount).takeIf { (votesCount ?: 0) > 0 }
+        stats = SManga.Stats(followers = bookmarksCount?.toLong())
         artist = artists?.joinToString { "${it.firstName} ${it.lastName}".trim() }?.takeIf { it.isNotBlank() }
         author = authors?.joinToString { "${it.firstName} ${it.lastName}".trim() }?.takeIf { it.isNotBlank() }
         genres = buildList {
@@ -107,6 +106,12 @@ class SMangaDto(
             add(mangaType(mangaType))
             this@SMangaDto.genres?.map { it.name }?.let { addAll(it) }
             tags?.map { it.name }?.let { addAll(it) }
+        }
+        originalLanguage = when (mangaType?.lowercase()) {
+            "manga" -> "ja"
+            "manhwa" -> "ko"
+            "manhua" -> "zh"
+            else -> null
         }
         status = when (translationStatus) {
             "Inactive" -> SManga.Status.CANCELLED
@@ -142,8 +147,8 @@ class VolumesListDto(
 class ChaptersListDto(
     private val name: String,
     private val slug: String,
-    private val volumeOrder: Float,
-    private val number: Float,
+    private val volumeOrder: Double,
+    private val number: Double,
     private val updatedDate: String? = null,
     private val createdDate: String? = null,
     private val translationTeams: List<Tags>? = emptyList(),
@@ -158,7 +163,8 @@ class ChaptersListDto(
         }
         url = "$slug/$mangaSlug"
         dateUpload = Instant.parseOrNull(time)?.toEpochMilliseconds() ?: 0L
-        chapterNumber = this@ChaptersListDto.number
+        volume = volumeOrder.toInt()
+        number = this@ChaptersListDto.number
         scanlators = translationTeams?.map { it.name }.orEmpty()
         memo = buildJsonObject {
             put("age", ageBracket)
