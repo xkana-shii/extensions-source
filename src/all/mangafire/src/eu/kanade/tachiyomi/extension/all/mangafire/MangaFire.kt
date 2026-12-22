@@ -162,8 +162,8 @@ abstract class MangaFire :
                 val isOfficial = "official" in chapter.scanlators
                 if (preferOfficial) !isOfficial else isOfficial
             }
-            .distinctBy { it.chapterNumber }
-            .sortedByDescending { it.chapterNumber }
+            .distinctBy { it.number!! }
+            .sortedByDescending { it.number!! }
     }
 
     private suspend fun <T> fetchAllPages(endpoint: String, parse: (Response) -> ApiResponse<T>): List<T> = coroutineScope {

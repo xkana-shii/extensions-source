@@ -98,12 +98,18 @@ class MangaDetailsDto(
             else -> null
         },
         description = MarkdownDescription.Builder()
-            .rating(rating?.takeIf { (it.count ?: 0) > 0 }?.average, votes = rating?.count)
             .info(year?.toString())
             .description(synopsisHtml?.let { Jsoup.parseBodyFragment(it).body() })
-            .altTitles(altTitles.orEmpty())
-            .links(links.orEmpty().map { it.name to it.url })
             .build(),
+        rating = rating?.takeIf { (it.count ?: 0) > 0 }?.let { SManga.Rating.of(it.average, max = 10, votes = it.count) },
+        altTitles = altTitles.orEmpty(),
+        originalLanguage = when (type?.lowercase()) {
+            "manga" -> "ja"
+            "manhwa" -> "ko"
+            "manhua" -> "zh"
+            else -> null
+        },
+        externalLinks = links.orEmpty().map { SManga.ExternalLink(it.name, it.url) },
         genres = buildList {
             type?.replaceFirstChar { it.uppercase() }?.let { add(it) }
             genres?.forEach { add(it.name) }
@@ -137,7 +143,7 @@ class LinkDto(val site: String, val name: String, val url: String)
 @Serializable
 class VolumeDto(
     private val id: String,
-    private val number: Float,
+    private val number: Double,
     private val name: String?,
 ) {
     fun toSChapter(memo: JsonObject): SChapter {
@@ -145,7 +151,8 @@ class VolumeDto(
         return SChapter(
             url = MangaFire.VOLUME_PREFIX + id,
             name = if (name.isNullOrBlank()) "Vol. $numberText" else "Vol. $numberText - $name",
-            chapterNumber = number,
+            volume = number.toInt(),
+            number = number,
             memo = memo,
         )
     }
@@ -154,7 +161,7 @@ class VolumeDto(
 @Serializable
 class ChapterDto(
     private val id: String,
-    private val number: Float,
+    private val number: Double,
     private val name: String?,
     @SerialName("created_at") private val createdAt: Long?,
     private val type: String?,
@@ -164,7 +171,7 @@ class ChapterDto(
         return SChapter(
             url = id,
             name = if (name.isNullOrBlank()) "Ch. $numberText" else "Ch. $numberText - $name",
-            chapterNumber = number,
+            number = number,
             scanlators = listOfNotNull(type),
             dateUpload = createdAt?.let { it * 1000 } ?: 0L,
             memo = memo,

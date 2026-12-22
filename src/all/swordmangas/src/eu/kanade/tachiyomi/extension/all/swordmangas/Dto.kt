@@ -38,6 +38,12 @@ class SeriesDto(
         thumbnailUrl = cover
         description = if (english) synopsisEn ?: synopsis else synopsis
         genres = (listOfNotNull(type) + this@SeriesDto.genres)
+        originalLanguage = when (type?.lowercase()) {
+            "manga" -> "ja"
+            "manhwa" -> "ko"
+            "manhua" -> "zh"
+            else -> null
+        }
         status = this@SeriesDto.status.orEmpty().lowercase().let {
             when {
                 "emisi" in it -> SManga.Status.ONGOING
@@ -52,7 +58,7 @@ class SeriesDto(
 
 @Serializable
 class ChapterDto(
-    private val number: Float,
+    private val number: Double,
     private val title: String,
     private val date: String? = null,
     @SerialName("is_paid_chapter") private val isPaid: Boolean = false,
@@ -61,8 +67,9 @@ class ChapterDto(
     fun toSChapter(slug: String) = SChapter.create().apply {
         url = "$slug/${this@ChapterDto.number.toString().removeSuffix(".0")}"
         // Early access chapters, to unlock with the site's currency until they turn free
-        name = if (isPaid && !canRead) "🔒 $title" else title
-        chapterNumber = this@ChapterDto.number
+        name = title
+        if (isPaid && !canRead) contentAccess = SChapter.ContentAccess.Locked
+        number = this@ChapterDto.number
         dateUpload = Instant.tryParse(date)
     }
 }
