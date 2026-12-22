@@ -61,27 +61,31 @@ class SeriesDto(
         status = parseStatus(this@SeriesDto.status)
         description = buildString {
             listOfNotNull(
-                mal?.score?.let { "★ $it (MAL)" },
                 "Oneshot".takeIf { isOneShot },
                 "Anime".takeIf { hasAnime },
             ).also { if (it.isNotEmpty()) append(it.joinToString(" · "), "\n\n") }
 
-            this@SeriesDto.description?.let { append(it.trim(), "\n\n") }
-
-            alternativeTitle?.takeIf { it.isNotBlank() }?.let {
-                append("**Título alternativo:**\n- ", it.trim(), "\n\n")
-            }
-
-            listOfNotNull(
-                manga.anilistId?.let { "[AniList](https://anilist.co/manga/$it)" },
-                manga.malMangaId?.let { "[MyAnimeList](https://myanimelist.net/manga/$it)" },
-                malAnimeUrl?.let { "[MyAnimeList (anime)]($it)" },
-            ).also { links ->
-                if (links.isNotEmpty()) append("**Enlaces:**\n", links.joinToString("\n") { "- $it" })
-            }
+            this@SeriesDto.description?.let { append(it.trim()) }
         }.trim().ifEmpty { null }
+        rating = SManga.Rating.of(mal?.score, max = 10)
+        altTitles = listOfNotNull(alternativeTitle)
+        externalLinks = listOfNotNull(
+            manga.anilistId?.let { SManga.ExternalLink("AniList", "https://anilist.co/manga/$it") },
+            manga.malMangaId?.let { SManga.ExternalLink("MyAnimeList", "https://myanimelist.net/manga/$it") },
+            malAnimeUrl?.let { SManga.ExternalLink("MyAnimeList (anime)", it) },
+        )
+        trackers = SManga.Trackers(
+            aniList = manga.anilistId?.toString(),
+            myAnimeList = manga.malMangaId?.toString(),
+        )
         genres = (listOfNotNull(manga.bookType, manga.demography) + this@SeriesDto.genres.orEmpty())
             .map { it.name }
+        originalLanguage = when (manga.bookType?.name?.lowercase()) {
+            "manga" -> "ja"
+            "manhwa" -> "ko"
+            "manhua" -> "zh"
+            else -> null
+        }
         author = manga.authors?.joinToString { it.name }
         artist = if (!members.isNullOrEmpty()) members.joinToString { it.organization.name } else organization!!.name
     }
@@ -137,8 +141,8 @@ class SeriesAuthorDto(
 @Serializable
 class SeriesChapterDto(
     private val title: String,
-    private val number: Float,
-    private val displayNumber: Float? = null,
+    private val number: Double,
+    private val displayNumber: Double?,
     private val volumeNumber: Float? = null,
     private val releasedAt: String? = null,
     val isUnreleased: Boolean = false,
@@ -153,9 +157,10 @@ class SeriesChapterDto(
             else -> chapterLabel
         }
         val trimmedTitle = title.trim()
-        val titleNumber = CHAPTER_TITLE_REGEX.matchEntire(trimmedTitle)?.groupValues?.get(1)?.toFloatOrNull()
+        val titleNumber = CHAPTER_TITLE_REGEX.matchEntire(trimmedTitle)?.groupValues?.get(1)?.toDoubleOrNull()
         name = if (trimmedTitle.isEmpty() || titleNumber == shownNumber || trimmedTitle.equals(label, ignoreCase = true)) label else "$label - $trimmedTitle"
-        chapterNumber = shownNumber
+        number = shownNumber
+        volume = volumeNumber?.toInt()
         dateUpload = Instant.tryParse(releasedAt)
         url = "${this@SeriesChapterDto.number}/$seriesSlug/$organizationSlug"
         memo = buildJsonObject {

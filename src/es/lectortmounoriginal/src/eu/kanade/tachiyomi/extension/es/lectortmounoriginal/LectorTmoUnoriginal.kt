@@ -132,18 +132,18 @@ abstract class LectorTmoUnoriginal : KeiSource() {
                 select("main div:has(> h1) ~ div a[href*=/manga-genre/]").map { it.text() }
             )
 
+        originalLanguage = when (badges.firstOrNull()?.lowercase(Locale.ROOT)) {
+            "manga" -> "ja"
+            "manhwa" -> "ko"
+            "manhua" -> "zh"
+            else -> null
+        }
+
         val synopsis = selectFirst("main h2:contains(Sinopsis) + div")
-        description = buildString {
-            (synopsis?.selectFirst("[data-syn-full]") ?: synopsis)
-                ?.select("p")
-                ?.joinTo(this, "\n\n") { it.wholeText().trim() }
-            selectFirst("main h1 + p")?.textOrNull()
-                ?.takeIf { it != title }
-                ?.let {
-                    if (isNotEmpty()) append("\n\n")
-                    append("Título original: ", it)
-                }
-        }.ifEmpty { null }
+        description = (synopsis?.selectFirst("[data-syn-full]") ?: synopsis)
+            ?.select("p")
+            ?.joinToString("\n\n") { it.wholeText().trim() }
+        altTitles = listOfNotNull(selectFirst("main h1 + p")?.textOrNull()?.takeIf { it != title })
     }
 
     override fun getChapterUrl(chapter: SChapter) = "$baseUrl/manga-chapter/${chapter.url}/"
