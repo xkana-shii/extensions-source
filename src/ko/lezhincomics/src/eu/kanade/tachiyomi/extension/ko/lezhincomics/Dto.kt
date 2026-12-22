@@ -6,8 +6,8 @@ import keiyoushi.utils.MarkdownDescription
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import java.util.Locale
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Instant
 
 @Serializable
 class ListDto<T>(
@@ -43,8 +43,6 @@ private fun parseStatus(state: String?) = when (state) {
     else -> SManga.Status.UNKNOWN
 }
 
-private fun Long.grouped() = String.format(Locale.ROOT, "%,d", this)
-
 @Serializable
 class ArtistDto(
     val name: String,
@@ -79,17 +77,16 @@ class ComicPageDto(
         artist = content.artists.painters()
         genres = content.properties.tags
         status = parseStatus(content.state)
+        extraInfo = listOf(
+            SManga.ExtraInfo("공지", content.display.notice),
+            SManga.ExtraInfo("출판사", content.artists.filter { it.role == "publisher" }.map { it.name }),
+            SManga.ExtraInfo("저작권", content.metadata.copyright),
+        )
         description = MarkdownDescription.Builder()
-            .info(
-                content.display.schedule,
-                content.properties.viewCount?.let { "조회 ${it.grouped()}" },
-                content.properties.subscriptions?.let { "구독 ${it.grouped()}" },
-            )
+            .info(content.display.schedule)
             .description(content.display.synopsis)
-            .field("공지", content.display.notice)
-            .field("출판사", content.artists.filter { it.role == "publisher" }.map { it.name })
-            .field("저작권", content.metadata.copyright)
             .build()
+        stats = SManga.Stats(views = content.properties.viewCount, followers = content.properties.subscriptions)
     }
 }
 
@@ -140,18 +137,16 @@ class EpisodeDto(
         display.type == "p" ||
         listOfNotNull(freedAt, openedAt).any { it < now + FREE_LEEWAY }
 
-    private fun lockMark(now: Long) = when {
-        isFree(now) -> null
-        properties.expired -> "⛔"
-        properties.notForSale -> "🚫"
-        freedAt != null -> "⏳"
-        else -> "🔒"
+    private fun access(now: Long) = when {
+        isFree(now) -> SChapter.ContentAccess.Open
+        properties.expired || properties.notForSale -> SChapter.ContentAccess.Locked
+        freedAt != null -> SChapter.ContentAccess.Scheduled(Instant.fromEpochMilliseconds(freedAt))
+        else -> SChapter.ContentAccess.Locked
     }
 
     fun toSChapter(alias: String, now: Long) = SChapter.create().apply {
         url = "$alias/$key"
         name = buildString {
-            lockMark(now)?.let { append(it).append(' ') }
             val title = display.title?.ifEmpty { null }
             when {
                 title == null -> append(display.displayName)
@@ -161,8 +156,9 @@ class EpisodeDto(
         }
         // The site's episode list shows when an episode became free
         dateUpload = freedAt?.takeIf { it < now + FREE_LEEWAY } ?: publishedAt
+        contentAccess = access(now)
         // Regular episodes ("g"); prologues, notices, epilogues and extras have no number
-        if (display.type == "g") key.toFloatOrNull()?.let { chapterNumber = it }
+        if (display.type == "g") key.toDoubleOrNull()?.let { number = it }
     }
 
     // Titles like "429화", "프롤로그" or "외전 : ..." that already carry the display name

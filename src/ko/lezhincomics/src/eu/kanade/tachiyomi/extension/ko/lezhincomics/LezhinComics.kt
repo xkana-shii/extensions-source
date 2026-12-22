@@ -303,7 +303,7 @@ abstract class LezhinComics :
         SwitchPreferenceCompat(screen.context).apply {
             key = PREF_SHOW_LOCKED
             title = "잠긴 회차 표시"
-            summary = "잠긴 회차도 목록에 보여줍니다: 🔒 유료, ⏳ 무료 예정, 🚫 판매 중지, ⛔ 만료"
+            summary = "잠긴 회차도 목록에 보여줍니다"
             setDefaultValue(false)
         }.also(screen::addPreference)
         SwitchPreferenceCompat(screen.context).apply {
