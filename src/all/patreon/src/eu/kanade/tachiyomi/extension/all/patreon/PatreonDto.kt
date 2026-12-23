@@ -292,6 +292,7 @@ fun PatreonResource.toSManga(
         ?: attributes.avatarUrl
         ?: attributes.coverPhotoUrl
         ?: attributes.coverUrl
+    banner = attributes.coverPhotoUrl
     description = attributes.summary.htmlToMarkdown().orEmpty()
     initialized = true
 }
@@ -303,10 +304,11 @@ fun PatreonPost.toSChapter(
     url = "/campaign/$campaignId/post/$id"
 
     val rawName = attributes.title?.takeIf { title -> title.isNotBlank() } ?: "Post $id"
-    name = if (locked) "🔒 $rawName" else rawName
+    name = rawName
+    if (locked) contentAccess = SChapter.ContentAccess.Locked
 
     dateUpload = attributes.publishedAt.parsePatreonDate()
-    chapterNumber = -2f
+    number = null
 }
 
 fun PatreonPost.isLocked(): Boolean = attributes.currentUserCanView == false

@@ -1366,14 +1366,9 @@ abstract class Lezhin :
                             url =
                                 chapterUrl
 
-                            name =
-                                if (
-                                    isLocked
-                                ) {
-                                    "🔒 $title"
-                                } else {
-                                    title
-                                }
+                            name = title
+
+                            if (isLocked) contentAccess = SChapter.ContentAccess.Locked
 
                             (
                                 parseChapterNumber(
@@ -1384,8 +1379,8 @@ abstract class Lezhin :
                                     )
                                 )
                                 ?.let {
-                                    chapterNumber =
-                                        it
+                                    number =
+                                        it.toString().toDouble()
                                 }
                         }
                 }
@@ -1444,14 +1439,9 @@ abstract class Lezhin :
                         url =
                             href
 
-                        name =
-                            if (
-                                isLocked
-                            ) {
-                                "🔒 $title"
-                            } else {
-                                title
-                            }
+                        name = title
+
+                        if (isLocked) contentAccess = SChapter.ContentAccess.Locked
 
                         (
                             parseChapterNumber(
@@ -1465,8 +1455,8 @@ abstract class Lezhin :
                                 )
                             )
                             ?.let {
-                                chapterNumber =
-                                    it
+                                number =
+                                    it.toString().toDouble()
                             }
                     }
             }

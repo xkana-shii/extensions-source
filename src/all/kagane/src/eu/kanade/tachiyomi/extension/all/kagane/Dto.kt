@@ -11,7 +11,6 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.jsoup.Jsoup
-import java.util.Locale
 import kotlin.time.Instant
 
 @Serializable
@@ -232,19 +231,6 @@ class DetailsDto(
         description = MarkdownDescription.Builder().apply {
             markdown(this@DetailsDto.description?.let { Jsoup.parse(it.trim().replace("\n", "<br>")).wholeText() })
 
-            if (showDetails) {
-                val originalName = this@DetailsDto.originalLanguage?.let { LANGUAGE_NAMES[it] }
-                rating(averageRating?.div(10), votes = totalRatings)
-                field("Content Rating", ageRating?.toContentRating(isPornographic, isDisturbing))
-                field("Followers", subscriberCount?.takeIf { it > 0 }?.toLong()?.toCompactCount())
-                field("Format", format)
-                field("Original Language", originalName)
-                field("Translated Language", translatedLanguage?.let { LANGUAGE_NAMES[it] }?.takeIf { it != originalName })
-                field("Views", totalViews?.takeIf { it > 0 }?.toCompactCount())
-                field("Volumes", currentVolumes?.takeIf { it > 0 }?.toString())
-                field("Year", startYear?.takeIf { it > 0 }?.let { start -> endYear?.takeIf { it > start }?.let { "$start–$it" } ?: "$start" })
-            }
-
             seriesStaff
                 .filter { !it.roleIs(BOOK_CREATOR_ROLES) && !it.roleIs(ARTIST_ROLES) }
                 .sortedBy { it.priority }
@@ -252,21 +238,37 @@ class DetailsDto(
                 .forEach { (role, members) -> field(role, members.map { it.name.displayWithNative(it.nativeName) }) }
 
             if (sourceName != null && sourceId != null) links(listOf(sourceName to "$baseUrl/sources/$sourceId"), label = "Source")
-
-            if (showDetails) {
-                fun Collection<SeriesLink>.byLabel() = map { (it.label ?: it.url) to it.url }
-                links(seriesLinks.filter { it.kind == "Official" }.byLabel(), label = "Official Link(s)")
-                links(seriesLinks.filter { it.kind == "Tracker" }.byLabel(), label = "Tracker(s)")
-                links(seriesLinks.filter { it.kind != null && it.kind != "Official" && it.kind != "Tracker" }.byLabel(), label = "Other(s)")
-            }
-
-            altTitles(seriesAlternateTitles.map { it.title }, label = "Associated Name(s)")
         }.build()
+
+        altTitles = seriesAlternateTitles.map { it.title }
+        originalLanguage = this@DetailsDto.originalLanguage
+        contentRating = toContentRating()
+
+        if (showDetails) {
+            rating = SManga.Rating.of(averageRating, 100, totalRatings)
+            stats = SManga.Stats(views = totalViews?.takeIf { it > 0 }, followers = subscriberCount?.takeIf { it > 0 }?.toLong())
+            externalLinks = seriesLinks.map { SManga.ExternalLink(it.label ?: it.url, it.url) }
+            extraInfo = listOf(
+                SManga.ExtraInfo("Format", format),
+                SManga.ExtraInfo("Translated Language", translatedLanguage?.takeIf { it != this@DetailsDto.originalLanguage }?.let { LANGUAGE_NAMES[it] }),
+                SManga.ExtraInfo("Volumes", currentVolumes?.takeIf { it > 0 }?.toString()),
+                SManga.ExtraInfo("Year", startYear?.takeIf { it > 0 }?.let { start -> endYear?.takeIf { it > start }?.let { "$start–$it" } ?: "$start" }),
+            )
+        }
 
         author = byAuthorRoles.sortedBy { it.priority }.distinctBy { it.staffId }.joinToString { it.name }
         artist = byArtistRoles.sortedBy { it.priority }.distinctBy { it.staffId }.joinToString { it.name }
         genres = this@DetailsDto.genres.map { it.genreName }
         status = this@DetailsDto.publicationStatus.toStatus()
+    }
+
+    private fun toContentRating(): SManga.ContentRating? = when {
+        isPornographic == true -> SManga.ContentRating.Adults
+        ageRating == "Safe" -> SManga.ContentRating.Everyone
+        ageRating == "Suggestive" || ageRating == "FifteenPlus" -> SManga.ContentRating.Teen
+        ageRating == "EighteenPlus" || ageRating == "Erotica" -> SManga.ContentRating.Mature
+        ageRating == "Pornographic" -> SManga.ContentRating.Adults
+        else -> null
     }
 
     private fun String.toStatus(): SManga.Status = when (this.uppercase()) {
@@ -302,34 +304,11 @@ private val LANGUAGE_NAMES = mapOf(
 private val BOOK_CREATOR_ROLES = setOf("author", "story", "original creator")
 private val ARTIST_ROLES = setOf("artist", "art")
 
-private val CAMEL_CASE_WEIGHT = Regex("(?<!^)([A-Z])")
-
-private fun Long.toCompactCount(): String = when {
-    this >= 1_000_000_000 -> "%.1f".format(Locale.US, this / 1_000_000_000.0).removeSuffix(".0") + "B"
-    this >= 1_000_000 -> "%.1f".format(Locale.US, this / 1_000_000.0).removeSuffix(".0") + "M"
-    this >= 1_000 -> "%.1f".format(Locale.US, this / 1_000.0).removeSuffix(".0") + "K"
-    else -> toString()
-}
-
 private fun DetailsDto.SeriesStaff.roleIs(roles: Set<String>): Boolean = role.trim().lowercase() in roles
 
 private fun String.displayWithNative(native: String?): String = when {
     native.isNullOrBlank() || native == this -> this
     else -> "$this ($native)"
-}
-
-private fun String.toContentRating(isPornographic: Boolean?, isDisturbing: Boolean?): String {
-    val base = when (this) {
-        "Safe" -> "Safe"
-        "FifteenPlus" -> "Fifteen Plus"
-        "EighteenPlus" -> "Eighteen Plus"
-        else -> replace(CAMEL_CASE_WEIGHT, " $1").trim()
-    }
-    val flags = buildList {
-        if (isPornographic == true) add("Pornographic")
-        if (isDisturbing == true) add("Disturbing")
-    }
-    return if (flags.isEmpty()) base else "$base (${flags.joinToString(", ")})"
 }
 
 @Serializable
@@ -391,8 +370,9 @@ class ChapterDto(
             name = buildChapterName(chapterTitleMode)
             dateUpload = Instant.tryParse(createdAt)
             if (useSourceChapterNumber) {
-                chapterNumber = this@Book.number
+                number = this@Book.number.toString().toDouble()
             }
+            volume = volumeNo?.toIntOrNull()
             // Extract group tags in chapter title
             val groupTag = CHAPTER_GROUP_REGEX.matchEntire(METADATA_REGEX.replace(title.trim(), ""))?.let { match ->
                 match.groups[1]?.value ?: match.groups[2]?.value

@@ -737,8 +737,8 @@ abstract class Cubari :
                         series.groups[groupNum]?.ifEmpty { null },
                     )
 
-                    chapterNumber = chapterNum.toFloatOrNull()
-                        ?: -1f
+                    chapterNum.toDoubleOrNull()?.let { number = it }
+                    this.volume = volume?.toIntOrNull()
 
                     dateUpload = releaseDate
                         ?.doubleOrNull
@@ -765,7 +765,7 @@ abstract class Cubari :
         }
 
         return chapterList.sortedByDescending {
-            it.chapterNumber
+            it.number?.takeUnless(Double::isNaN) ?: -1.0
         }
     }
 
