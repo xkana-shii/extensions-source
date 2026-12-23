@@ -6,7 +6,7 @@ plugins {
 
 keiyoushi {
     name = "Yaoi Manga Online"
-    versionCode = 3
+    versionCode = 4
     contentWarning = ContentWarning.NSFW
 
     listOf("all", "en", "ja", "zh", "ko", "es").forEach { language ->

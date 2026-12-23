@@ -6,7 +6,7 @@ plugins {
 
 keiyoushi {
     name = "DLsite"
-    versionCode = 1
+    versionCode = 2
     contentWarning = ContentWarning.NSFW
 
     listOf("ja", "en", "zh-Hans", "zh-Hant", "ko", "es", "fr", "id", "th", "vi", "pt-BR").forEach { language ->
