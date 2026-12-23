@@ -45,6 +45,12 @@ class MangaDto(
         }
 
         genres = (listOfNotNull(type) + (this@MangaDto.genres?.map { it.name } ?: emptyList()))
+        originalLanguage = when (type?.lowercase()) {
+            "manga" -> "ja"
+            "manhwa" -> "ko"
+            "manhua" -> "zh"
+            else -> null
+        }
         author = authors?.joinToString { it.name }?.ifBlank { null }
         artist = artists?.joinToString { it.name }?.ifBlank { this@apply.author }
 
@@ -78,12 +84,12 @@ class NameDto(val name: String)
 @Serializable
 class RscChapterDto(
     val id: String,
-    val orderId: Float,
+    val orderId: Double,
     val publishDate: String? = null,
     val mangaId: String,
 ) {
     val orderIdString: String
-        get() = if (orderId % 1 == 0f) orderId.toInt().toString() else orderId.toString()
+        get() = if (orderId % 1 == 0.0) orderId.toInt().toString() else orderId.toString()
 }
 
 @Serializable

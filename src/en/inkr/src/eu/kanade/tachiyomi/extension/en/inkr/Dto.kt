@@ -99,6 +99,12 @@ class TitleDto(
         description = summary.joinToString("\n").takeIf { it.isNotEmpty() }
         this.genres = (listOfNotNull(styleOrigin?.replace('-', ' ')?.replaceFirstChar { it.uppercase() }) + genres)
             .filter { it.isNotBlank() }
+        originalLanguage = when (styleOrigin?.lowercase()) {
+            "manga" -> "ja"
+            "manhwa" -> "ko"
+            "manhua" -> "zh"
+            else -> null
+        }
         status = when (releaseStatus?.lowercase()) {
             "ongoing" -> SManga.Status.ONGOING
             "completed" -> SManga.Status.COMPLETED
@@ -125,7 +131,7 @@ class NamedDto(
 class ChapterDto(
     val oid: String,
     val name: String = "",
-    val order: Float = 0f,
+    val order: Double = 0.0,
     val firstPublishedDate: String? = null,
     val publishedDate: String? = null,
     val revenueType: String? = null,
@@ -146,13 +152,13 @@ class ChapterDto(
         return type == "subscription-only" || type == "mixed"
     }
 
-    fun toSChapter(titleOid: String, showPaidMarker: Boolean, isSubscriber: Boolean = false): SChapter {
+    fun toSChapter(titleOid: String, isSubscriber: Boolean = false): SChapter {
         val accessible = isAccessible(isSubscriber)
-        val chapterName = if (!accessible && showPaidMarker) "🔒 $name" else name
         return SChapter.create().apply {
             url = oid
-            name = chapterName
-            chapterNumber = order
+            name = this@ChapterDto.name
+            number = order
+            if (!accessible) contentAccess = SChapter.ContentAccess.Locked
             dateUpload = Instant.tryParse(firstPublishedDate ?: publishedDate)
             memo = buildJsonObject {
                 put(CHAPTER_FREE_MEMO, isFree)

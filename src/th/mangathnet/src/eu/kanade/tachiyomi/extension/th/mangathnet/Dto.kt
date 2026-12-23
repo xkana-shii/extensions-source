@@ -8,6 +8,8 @@ import keiyoushi.utils.tryParseDateTime
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -68,16 +70,22 @@ class SeriesDto(
         this.artist = artist
         genres = (listOf(path.split('/')[1].replaceFirstChar { it.uppercase() }) + tags)
             .distinctBy { it.lowercase() }
+        originalLanguage = when (path.split('/')[1]) {
+            "manga" -> "ja"
+            "manhwa" -> "ko"
+            "manhua" -> "zh"
+            else -> null
+        }
         status = when (info.creativeWorkStatus) {
             "ongoing" -> SManga.Status.ONGOING
             "complete" -> SManga.Status.COMPLETED
             "hiatus" -> SManga.Status.ON_HIATUS
             else -> SManga.Status.UNKNOWN
         }
+        altTitles = info.alternateName
+        extraInfo = listOf(SManga.ExtraInfo("Translator", translator))
         description = MarkdownDescription.Builder()
             .description(synopsis)
-            .field("Translator", translator)
-            .altTitles(info.alternateName)
             .build()
     }
 
@@ -88,15 +96,18 @@ class SeriesDto(
 @Serializable
 class ChapterDto(
     val id: String,
-    private val chapterNumber: Float,
+    private val chapterNumber: Double,
     private val title: String? = null,
     private val publishedAt: String? = null,
 ) {
     fun toSChapter(locked: Boolean) = SChapter.create().apply {
         url = "/chapter/$id"
         val label = title?.takeIf { it.isNotEmpty() } ?: "Chapter ${this@ChapterDto.chapterNumber.toString().removeSuffix(".0")}"
-        name = if (locked) "🔒 $label" else label
-        chapterNumber = this@ChapterDto.chapterNumber
+        name = label
+        if (locked) contentAccess = SChapter.ContentAccess.Locked
+        // Apps without tachiyomix 1.7 don't give contentAccess back in getPageList, memo always survives
+        memo = buildJsonObject { put("locked", locked) }
+        number = this@ChapterDto.chapterNumber
         dateUpload = DATE_FORMAT.tryParseDateTime(publishedAt, ZoneOffset.UTC)
     }
 }

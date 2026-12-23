@@ -57,6 +57,12 @@ class SeriesDto(
         artist = creators.names("artist")
         genres = (listOfNotNull(TYPES[contentType]) + this@SeriesDto.genres.map { it.name } + tags.map { it.name })
             .distinct()
+        originalLanguage = when (contentType?.lowercase()) {
+            "manga" -> "ja"
+            "manhwa" -> "ko"
+            "manhua" -> "zh"
+            else -> null
+        }
         status = when (publicationStatus) {
             "current", "ongoing" -> SManga.Status.ONGOING
             "completed" -> SManga.Status.COMPLETED
@@ -65,15 +71,17 @@ class SeriesDto(
             "cancelled" -> SManga.Status.CANCELLED
             else -> SManga.Status.UNKNOWN
         }
+        rating = SManga.Rating.of(signals?.ratingAverage?.takeIf { signals.ratingCount > 0 }, max = 5, votes = signals?.ratingCount)
+        altTitles = alternativeTitles.filterNot { it.equals(title, ignoreCase = true) }
+        extraInfo = listOf(
+            SManga.ExtraInfo("Publisher", creators.names("publisher")),
+            SManga.ExtraInfo("Studio", creators.names("studio")),
+            SManga.ExtraInfo("Translator", creators.names("translator")),
+            SManga.ExtraInfo("Editor", creators.names("editor")),
+        )
         description = MarkdownDescription.Builder()
-            .rating(signals?.ratingAverage?.takeIf { signals.ratingCount > 0 }, max = 5, votes = signals?.ratingCount)
-            .field("Publisher", creators.names("publisher"))
-            .field("Studio", creators.names("studio"))
-            .field("Translator", creators.names("translator"))
-            .field("Editor", creators.names("editor"))
             .description(this@SeriesDto.description)
             .markdown(editorialNote?.trim()?.takeIf { it.isNotEmpty() }?.let { "**Editor's note:** ${it.escapeMarkdown()}" })
-            .altTitles(alternativeTitles.filterNot { it.equals(title, ignoreCase = true) })
             .build()
         if (publicationStatus == "completed") updateStrategy = UpdateStrategy.ONLY_FETCH_ONCE
     }
@@ -121,14 +129,14 @@ class ChapterDto(
 ) {
     fun toSChapter() = SChapter.create().apply {
         val locked = accessLevel != "free"
-        val number = this@ChapterDto.chapterNumber.toFloat()
+        val numberValue = this@ChapterDto.chapterNumber.toDouble()
         url = canonicalPath
         name = buildString {
-            if (locked) append("🔒 ")
-            append("Bölüm ${number.toString().removeSuffix(".0")}")
+            append("Bölüm ${numberValue.toString().removeSuffix(".0")}")
             this@ChapterDto.title?.trim()?.takeIf { it.isNotEmpty() }?.let { append(" - $it") }
         }
-        chapterNumber = number
+        number = numberValue
+        contentAccess = if (locked) SChapter.ContentAccess.Locked else SChapter.ContentAccess.Open
         dateUpload = Instant.tryParse(publishedAt)
         memo = buildJsonObject {
             put("id", id)

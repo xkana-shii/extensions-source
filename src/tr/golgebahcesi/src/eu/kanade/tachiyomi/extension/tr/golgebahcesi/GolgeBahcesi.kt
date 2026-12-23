@@ -95,7 +95,7 @@ abstract class GolgeBahcesi : KeiSource() {
                     SChapter(
                         url = "/${chapter.id}/${chapter.seriesSlug}/${chapter.slug}",
                         name = chapter.title,
-                        chapterNumber = chapter.number,
+                        number = chapter.number,
                         dateUpload = Instant.tryParse(chapter.releaseDate ?: chapter.createdAt),
                     )
                 }

@@ -128,10 +128,16 @@ abstract class Cgbum : KeiSource() {
             document.selectFirst(".meta-row:has(.meta-label:containsOwn(Tipe)) .meta-value")?.text()?.let(::add)
             document.select(".comic-genres a.genre-pill").mapTo(this) { it.text() }
         },
+        originalLanguage = when (document.selectFirst(".meta-row:has(.meta-label:containsOwn(Tipe)) .meta-value")?.text()?.lowercase()) {
+            "manga" -> "ja"
+            "manhwa" -> "ko"
+            "manhua" -> "zh"
+            else -> null
+        },
         status = parseStatus(document.selectFirst(".comic-cover .badge-status")?.text()),
+        altTitles = document.selectFirst("p.comic-alt-title")?.text()?.split(",").orEmpty(),
         description = MarkdownDescription.Builder()
             .description(document.selectFirst(".synopsis-content"))
-            .altTitles(document.selectFirst("p.comic-alt-title")?.text()?.split(",").orEmpty(), "Judul alternatif")
             .build(),
     )
 
@@ -139,7 +145,7 @@ abstract class Cgbum : KeiSource() {
         SChapter(
             url = getUrlWithoutDomain(element.absUrl("href")),
             name = element.text(),
-            chapterNumber = element.attr("data-chapter-sort").toFloatOrNull() ?: -1f,
+            number = element.attr("data-chapter-sort").toDoubleOrNull() ?: Double.NaN,
         )
     }
 

@@ -39,16 +39,22 @@ class WebtoonDto(
         author = this@WebtoonDto.author?.takeIf(String::isNotBlank)
         artist = this@WebtoonDto.artist?.takeIf(String::isNotBlank)
         genres = (listOf(type.replaceFirstChar(Char::uppercase)) + this@WebtoonDto.genres + tags).distinct()
+        originalLanguage = when (type.lowercase()) {
+            "manga" -> "ja"
+            "manhwa" -> "ko"
+            "manhua" -> "zh"
+            else -> null
+        }
         status = when (this@WebtoonDto.status) {
             "ongoing" -> SManga.Status.ONGOING
             "completed" -> SManga.Status.COMPLETED
             "hiatus", "season_end" -> SManga.Status.ON_HIATUS
             else -> SManga.Status.UNKNOWN
         }
+        rating = SManga.Rating.of(ratingAvg?.takeIf { ratingCount > 0 }, max = 5, votes = ratingCount)
+        altTitles = (listOfNotNull(titleEn) + alternativeTitles + titleAliases).filter { it.isNotBlank() && it != title }.distinct()
         description = MarkdownDescription.Builder()
-            .rating(ratingAvg?.takeIf { ratingCount > 0 }, max = 5, votes = ratingCount)
             .description(synopsis)
-            .altTitles((listOfNotNull(titleEn) + alternativeTitles + titleAliases).filter { it.isNotBlank() && it != title }.distinct())
             .build()
     }
 }
@@ -58,7 +64,7 @@ class CountDto(val total: Int)
 
 @Serializable
 class ChapterDto(
-    private val number: Float,
+    private val number: Double,
     private val title: String,
     @SerialName("created_at") private val createdAt: String? = null,
     @SerialName("is_premium_active") private val isPremiumActive: Boolean = false,
@@ -66,8 +72,9 @@ class ChapterDto(
     fun toSChapter(mangaUrl: String) = SChapter.create().apply {
         // The site's chapter links: /bolum-15, or /bolum-15.5
         url = "$mangaUrl/bolum-${this@ChapterDto.number.toString().removeSuffix(".0")}"
-        name = if (isPremiumActive) "🔒 $title" else title
-        chapterNumber = this@ChapterDto.number
+        name = title
+        contentAccess = if (isPremiumActive) SChapter.ContentAccess.Locked else SChapter.ContentAccess.Open
+        number = this@ChapterDto.number
         dateUpload = Instant.tryParse(createdAt)
     }
 }

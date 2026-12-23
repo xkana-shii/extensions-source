@@ -86,13 +86,9 @@ class Product(
             if (!periodicDescription.isNullOrBlank()) {
                 append("\n\n$periodicDescription")
             }
-            if (!publisherName.isNullOrBlank()) {
-                append("\n\nPublisher: $publisherName")
-            }
-            if (isRestricted18 == true) {
-                append("\n\n18+")
-            }
         }
+        if (isRestricted18 == true) contentRating = SManga.ContentRating.Adults
+        extraInfo = listOf(SManga.ExtraInfo("Publisher", publisherName))
         genres = listOfNotNull(genreName)
         status = when (conclusion) {
             true -> SManga.Status.COMPLETED
@@ -126,12 +122,12 @@ class Rows(
         }
 
     fun toSChapter(): SChapter = SChapter.create().apply {
-        val lock = if (isLocked) "🔒 " else ""
         val chapterName = if (seriesName != null) this@Rows.name.replace(seriesName, "").trim() else this@Rows.name
         url = id
-        name = lock + chapterName
+        name = chapterName
+        contentAccess = if (isLocked) SChapter.ContentAccess.Locked else SChapter.ContentAccess.Open
         // The site counts volumes from zero.
-        chapterNumber = this@Rows.volume + 1f
+        volume = this@Rows.volume + 1
         dateUpload = dateFormat.tryParseDate(permitStart, JST)
     }
 }

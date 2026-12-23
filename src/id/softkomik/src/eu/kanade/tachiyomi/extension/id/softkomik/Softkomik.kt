@@ -138,6 +138,12 @@ abstract class Softkomik : KeiSource() {
             author = manga.author
             description = manga.sinopsis
             genres = manga.genre.orEmpty()
+            originalLanguage = when (manga.type?.lowercase()) {
+                "manga" -> "ja"
+                "manhwa" -> "ko"
+                "manhua" -> "zh"
+                else -> null
+            }
             status = when (manga.status?.lowercase()) {
                 "ongoing" -> SManga.Status.ONGOING
                 "tamat" -> SManga.Status.COMPLETED
@@ -172,7 +178,7 @@ abstract class Softkomik : KeiSource() {
 
         return dto.chapter.map { chapter ->
             val chapterNumStr = chapter.chapter
-            val chapterNum = chapterNumStr.substringBefore(".").toFloatOrNull() ?: -1f
+            val chapterNum = chapterNumStr.substringBefore(".").toDoubleOrNull() ?: Double.NaN
             val displayNum = formatChapterDisplay(chapterNumStr)
             var chapterUrl = "/$slug/chapter/$chapterNumStr"
             if (isRequiredLogin) {
@@ -181,9 +187,9 @@ abstract class Softkomik : KeiSource() {
             SChapter.create().apply {
                 url = chapterUrl
                 name = "Chapter $displayNum"
-                chapterNumber = chapterNum
+                number = chapterNum
             }
-        }.sortedByDescending { it.chapterNumber }
+        }.sortedByDescending { it.number?.takeUnless { n -> n.isNaN() } ?: Double.NEGATIVE_INFINITY }
     }
 
     private fun formatChapterDisplay(chapterStr: String): String {

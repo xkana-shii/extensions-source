@@ -105,12 +105,19 @@ abstract class CrunchyScanSt : KeiSource() {
         artist = info["Artiste"]
         description = series?.description
         // The type comes with a flag emoji, e.g. "🇰🇷 Manhwa".
-        genres = (listOfNotNull(info["Type"]?.substringAfter(' ')) + series?.genres.orEmpty())
+        val type = info["Type"]?.substringAfter(' ')
+        genres = (listOfNotNull(type) + series?.genres.orEmpty())
+        originalLanguage = when (type?.lowercase()) {
+            "manga" -> "ja"
+            "manhwa" -> "ko"
+            "manhua" -> "zh"
+            else -> null
+        }
         status = when (info["Statut"]) {
             "En Cours" -> SManga.Status.ONGOING
             "Terminé" -> SManga.Status.COMPLETED
             "En Pause" -> SManga.Status.ON_HIATUS
-            "Abandonné" -> SManga.Status.CANCELLED
+            "Abandonné" -> SManga.Status.DROPPED
             else -> SManga.Status.UNKNOWN
         }
     }
@@ -124,7 +131,7 @@ abstract class CrunchyScanSt : KeiSource() {
         val meta = label.parent()?.nextElementSibling()?.text()
         dateUpload = DATE_FORMAT.tryParseDate(meta?.substringBefore('·')?.trim(), ZONE)
         if (name.startsWith("Chapitre")) {
-            chapterNumber = attr("data-chapter-slug").toFloatOrNull() ?: -1f
+            number = attr("data-chapter-slug").toDoubleOrNull() ?: Double.NaN
         }
     }
 

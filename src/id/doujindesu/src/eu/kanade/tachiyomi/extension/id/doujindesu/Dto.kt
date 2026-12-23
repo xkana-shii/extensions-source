@@ -47,13 +47,6 @@ class MangaItem(
 ) {
     fun isCompleted(): Boolean = status.lowercase() in listOf("completed", "finished")
 
-    fun List<String>?.orUnknown(): String = this
-        ?.map { it.trim() }
-        ?.filter { it.isNotEmpty() && !it.equals("N/A", true) }
-        ?.takeIf { it.isNotEmpty() }
-        ?.joinToString()
-        ?: "Tidak Diketahui"
-
     fun List<String>?.orNull(): String? = this
         ?.map { it.trim() }
         ?.filter { it.isNotEmpty() && !it.equals("N/A", true) }
@@ -90,6 +83,9 @@ class MangaItem(
             else -> SManga.Status.UNKNOWN
         }
 
+        val isManhwa =
+            this@MangaItem.type.equals("manhwa", ignoreCase = true) ||
+                termMap["series"]?.any { it.equals("Manhwa", ignoreCase = true) } == true
         val finalDescription = buildString {
             val cleanDesc = this@MangaItem.description
                 ?.takeIf { it.isNotBlank() }
@@ -153,33 +149,30 @@ class MangaItem(
             }
             append("\n\n")
 
-            val isManhwa =
-                this@MangaItem.type.equals("manhwa", ignoreCase = true) ||
-                    termMap["series"]?.any { it.equals("Manhwa", ignoreCase = true) } == true
-
             if (!isManhwa) {
                 append("**Tipe:** ${this@MangaItem.type.replaceFirstChar { it.uppercase() }}\n")
-                append("**Group:** ${termMap["group"].orUnknown()}\n")
-                append("**Karakter:** ${termMap["character"].orUnknown()}\n")
-            }
-            termMap["series"]?.let {
-                append("**Seri:** ${it.joinToString()}\n")
-            }
-            this@MangaItem.altTitles?.takeIf { it.isNotBlank() }?.let { alt ->
-                val formattedAlts = alt.split("|", ",")
-                    .map { it.trim() }
-                    .filter { it.isNotBlank() }
-                    .joinToString()
-
-                append("**Judul Alternatif:** $formattedAlts")
             }
         }.trim()
 
         description = finalDescription
+        extraInfo = buildList {
+            if (!isManhwa) {
+                add(SManga.ExtraInfo("Group", termMap["group"].orNull()))
+                add(SManga.ExtraInfo("Karakter", termMap["character"].orNull()))
+            }
+            termMap["series"]?.let { add(SManga.ExtraInfo("Seri", it)) }
+        }
+        altTitles = this@MangaItem.altTitles?.split("|", ",").orEmpty()
 
         genres = termMap["genre"]
             ?.sortedBy { it.lowercase() }
             ?.map { it.toTitleCase() }.orEmpty()
+        originalLanguage = when (this@MangaItem.type.lowercase()) {
+            "manga" -> "ja"
+            "manhwa" -> "ko"
+            "manhua" -> "zh"
+            else -> null
+        }
     }
 }
 
@@ -197,18 +190,18 @@ private fun String.toTitleCase(): String = lowercase()
 @Serializable
 class Chapter(
     private val id: String,
-    @SerialName("chapter_number") private val chapterNumber: Float,
+    @SerialName("chapter_number") private val chapterNumber: Double,
     @SerialName("created_at") private val createdAt: String,
     private val title: String? = null,
 ) {
     fun toSChapter(isLast: Boolean = false): SChapter = SChapter.create().apply {
         url = id
         name = "Chapter ${this@Chapter.chapterNumber.format()}${if (isLast) " END" else ""}"
-        chapterNumber = this@Chapter.chapterNumber
+        number = this@Chapter.chapterNumber
         dateUpload = Instant.tryParse(createdAt)
     }
 
-    private fun Float.format(): String = toString().removeSuffix(".0")
+    private fun Double.format(): String = toString().removeSuffix(".0")
 }
 
 @Serializable

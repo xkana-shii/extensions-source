@@ -18,6 +18,7 @@ import keiyoushi.source.model.UpdateStrategy
 import keiyoushi.utils.asJsoup
 import keiyoushi.utils.firstInstanceOrNull
 import keiyoushi.utils.getPreferencesLazy
+import keiyoushi.utils.parseCount
 import kotlinx.serialization.json.JsonElement
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -310,12 +311,25 @@ abstract class ProjectSuki :
                 appendLine(DESCRIPTION_DIVIDER)
                 appendLine()
 
-                data.details.values.forEach { (label, value) ->
+                listOf(DataExtractor.BookDetail.Status, DataExtractor.BookDetail.Origin).forEach { detail ->
+                    val (label, value) = data.details[detail] ?: return@forEach
                     append(label)
                     append("  ")
                     append(value.trim())
                     appendLine()
                 }
+            }
+            altTitles = listOfNotNull(data.details[DataExtractor.BookDetail.AltTitle]?.detailData)
+            rating = data.details[DataExtractor.BookDetail.UserRating]?.detailData
+                ?.substringBefore('/')?.toIntOrNull()
+                ?.let { SManga.Rating.of(it, 5) }
+            stats = SManga.Stats(views = data.details[DataExtractor.BookDetail.Views]?.detailData?.parseCount())
+            extraInfo = listOf(
+                DataExtractor.BookDetail.ReleaseYear,
+                DataExtractor.BookDetail.Official,
+                DataExtractor.BookDetail.Purchase,
+            ).mapNotNull { detail ->
+                data.details[detail]?.let { (label, value) -> SManga.ExtraInfo(label.removeSuffix(":"), value) }
             }
 
             updateStrategy = when (status) {
@@ -325,6 +339,15 @@ abstract class ProjectSuki :
 
             genres = data.details[DataExtractor.BookDetail.Genre]!!.detailData
                 .split(",").map { it.trim() }.filter { it.isNotEmpty() }
+
+            originalLanguage = data.details[DataExtractor.BookDetail.Origin]?.detailData?.let { origin ->
+                when {
+                    origin.matches(DataExtractor.BookDetail.Origin.koreaRegex) -> "ko"
+                    origin.matches(DataExtractor.BookDetail.Origin.chinaRegex) -> "zh"
+                    origin.matches(DataExtractor.BookDetail.Origin.japanRegex) -> "ja"
+                    else -> null
+                }
+            }
         }
     }
 
@@ -352,13 +375,13 @@ abstract class ProjectSuki :
                     name = bookChapter.chapterTitle
                     dateUpload = bookChapter.chapterDateAdded
                     scanlators = listOf("""${bookChapter.chapterGroup} | ${bookChapter.chapterLanguage.replaceFirstChar(Char::uppercaseChar)}""")
-                    chapterNumber = bookChapter.chapterNumber!!.let { (main, sub) ->
-                        if (sub == 0u) return@let main.toFloat()
+                    number = bookChapter.chapterNumber!!.let { (main, sub) ->
+                        if (sub == 0u) return@let main.toDouble()
 
                         val subD = sub.toDouble()
                         val digits: Double = 1.0 + floor(log10(subD))
                         val fractional: Double = subD / 10.0.pow(digits)
-                        (main.toDouble() + fractional).toFloat()
+                        main.toDouble() + fractional
                     }
                 }
             }

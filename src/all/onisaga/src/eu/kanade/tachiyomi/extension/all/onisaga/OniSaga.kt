@@ -22,6 +22,7 @@ import keiyoushi.utils.firstInstance
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.toJsonRequestBody
 import keiyoushi.utils.toJsonString
+import keiyoushi.utils.toMangaLanguage
 import keiyoushi.utils.tryParse
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -114,8 +115,9 @@ abstract class OniSaga : KeiSource() {
         val slug = document.location().toHttpUrl().pathSegments[1]
         val title = gatedView<SlugInput, GatedTitleDto>(gate, "account/titleView", SlugInput(slug))
         val units = if (siteLanguage == null || siteLanguage == title.language) title.units.asReversed() else emptyList()
+        val titleLanguage = title.language
         return SMangaUpdate(
-            title.toSManga(slug),
+            title.toSManga(slug).apply { if (siteLanguage == null) language = titleLanguage },
             units.filter { it.releaseId != null }.map { unit ->
                 SChapter.create().apply {
                     url = "/read/$slug/${unit.releaseId}"
@@ -133,7 +135,17 @@ abstract class OniSaga : KeiSource() {
         thumbnailUrl = selectFirst("section[aria-labelledby=work-title] img[srcset]")?.absUrl("src")?.let { fullSizeCover(it) }
         author = series.author.joinToString { it.name }.ifEmpty { null }
         artist = series.creator.joinToString { it.name }.ifEmpty { null }
-        genres = (listOfNotNull(selectFirst("span[data-medium]:not([aria-hidden])")?.text()) + series.genre)
+        val medium = selectFirst("span[data-medium]:not([aria-hidden])")?.text()
+        genres = (listOfNotNull(medium) + series.genre)
+        originalLanguage = when (medium?.lowercase()) {
+            "manga" -> "ja"
+            "manhwa" -> "ko"
+            "manhua" -> "zh"
+            else -> null
+        }
+        if (siteLanguage == null) {
+            language = extractNextJs<ReadingStartDto>()?.alternatives.orEmpty().mapNotNull(::languageOf).toMangaLanguage()
+        }
         status = when (selectFirst("dt:matchesOwn(^Status$) + dd")?.text()?.lowercase()) {
             "publishing" -> SManga.Status.ONGOING
             "publication finished" -> SManga.Status.COMPLETED
@@ -143,8 +155,8 @@ abstract class OniSaga : KeiSource() {
         }
         description = MarkdownDescription.Builder()
             .markdown(selectFirst("p#synopsis")?.wholeText())
-            .altTitles(series.alternateName)
             .build()
+        altTitles = series.alternateName
     }
 
     private suspend fun Document.chapterList(): List<SChapter> {
@@ -159,7 +171,7 @@ abstract class OniSaga : KeiSource() {
                 async { chapterPages(languagePage(language, alternatives), language) }
             }.awaitAll().flatten()
         }
-        return chapters.sortedByDescending { it.chapterNumber }
+        return chapters.sortedByDescending { it.number?.takeUnless { n -> n.isNaN() } ?: Double.NEGATIVE_INFINITY }
     }
 
     // Some languages are only in another numbering of the title ("stream")
@@ -214,10 +226,10 @@ abstract class OniSaga : KeiSource() {
 
     // Labels are a number or "Chapter N", and titles often only repeat them ("Vol 1 - Chap 1")
     private fun SChapter.setName(label: String, title: String?) {
-        val number = CHAPTER_NUMBER_REGEX.matchEntire(label)?.groupValues?.get(1)
-        val baseName = number?.let { "Chapter $it" } ?: label
+        val numberString = CHAPTER_NUMBER_REGEX.matchEntire(label)?.groupValues?.get(1)
+        val baseName = numberString?.let { "Chapter $it" } ?: label
         name = if (title == null || title == label || GENERIC_TITLE_REGEX.matches(title)) baseName else "$baseName: $title"
-        number?.let { chapterNumber = it.toFloat() }
+        numberString?.let { number = it.toDouble() }
     }
 
     override suspend fun getPageList(chapter: SChapter): List<Page> {

@@ -57,17 +57,23 @@ class SeriesDto(
         thumbnailUrl = image
         author = this@SeriesDto.author?.takeUnless { it.isBlank() }
         genres = (this@SeriesDto.genre + themes + demographic).distinct()
+        originalLanguage = when (type?.lowercase()) {
+            "manga" -> "ja"
+            "manhwa" -> "ko"
+            "manhua" -> "zh"
+            else -> null
+        }
         status = when (this@SeriesDto.status?.lowercase()) {
             "ongoing" -> SManga.Status.ONGOING
             "completed" -> SManga.Status.COMPLETED
             "hiatus" -> SManga.Status.ON_HIATUS
             else -> SManga.Status.UNKNOWN
         }
+        rating = SManga.Rating.of(rate, max = 10)
+        altTitles = name2?.split(",").orEmpty()
         description = MarkdownDescription.Builder()
-            .rating(rate)
             .info(type, rilis)
             .description(this@SeriesDto.description)
-            .altTitles(name2?.split(",").orEmpty())
             .build()
     }
 }
@@ -78,10 +84,10 @@ class ChapterDto(
     @SerialName("CreateAt") private val createAt: Long? = null,
 ) {
     fun toSChapter(slug: String) = SChapter.create().apply {
-        val number = id.toString().removeSuffix(".0")
-        url = "/chapter/$slug-chapter-$number"
-        name = "Chapter $number"
-        chapterNumber = id.toFloat()
+        val numberString = id.toString().removeSuffix(".0")
+        url = "/chapter/$slug-chapter-$numberString"
+        name = "Chapter $numberString"
+        number = id
         dateUpload = createAt ?: 0L
     }
 }

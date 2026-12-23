@@ -2,7 +2,6 @@ package eu.kanade.tachiyomi.extension.en.coolmic
 
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
-import keiyoushi.utils.MarkdownDescription
 import keiyoushi.utils.tryParseDate
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -57,11 +56,11 @@ class Title(
         artist = artists?.joinToString { it.name },
         status = if (isCompleted == true) SManga.Status.COMPLETED else SManga.Status.ONGOING,
         contentRating = if (isMature == true) SManga.ContentRating.Adults else null,
-        description = MarkdownDescription.Builder()
-            .description(summary)
-            .field("Publisher", agency)
-            .field("Rating", if (isMature == true) "18+" else null)
-            .build(),
+        description = summary,
+        extraInfo = listOf(
+            SManga.ExtraInfo("Publisher", agency),
+            SManga.ExtraInfo("Rating", "18+".takeIf { isMature == true }),
+        ),
         genres = listOfNotNull(genres, subGenres, tags)
             .flatten()
             .map(NamedEntity::name)
@@ -87,9 +86,10 @@ class Episode(
 
     fun toSChapter() = SChapter(
         url = id.toString(),
-        name = (if (isLocked) "🔒 " else "") + "Chapter $number",
+        name = "Chapter $number",
         dateUpload = dateFormat.tryParseDate(startAt, siteZone),
-        chapterNumber = number.toFloatOrNull() ?: -1f,
+        number = number.toDoubleOrNull() ?: Double.NaN,
+        contentAccess = if (isLocked) SChapter.ContentAccess.Locked else SChapter.ContentAccess.Open,
     )
 }
 

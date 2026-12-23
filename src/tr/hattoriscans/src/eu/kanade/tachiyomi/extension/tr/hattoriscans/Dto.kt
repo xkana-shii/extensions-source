@@ -71,10 +71,16 @@ class MangaDetailsDto(
             type?.let { add(it.replaceFirstChar(Char::uppercase)) }
             genres.mapTo(this) { it.name }
         },
+        originalLanguage = when (type?.lowercase()) {
+            "manga" -> "ja"
+            "manhwa" -> "ko"
+            "manhua" -> "zh"
+            else -> null
+        },
+        altTitles = alternativeTitles,
+        rating = SManga.Rating.of(ratingAverage?.takeIf { ratingCount != 0 }, max = 5, votes = ratingCount),
         description = MarkdownDescription.Builder()
-            .rating(ratingAverage?.takeIf { ratingCount != 0 }, max = 5, votes = ratingCount)
             .description(description)
-            .altTitles(alternativeTitles, label = "Alternatif isimler")
             .build(),
         status = status.toStatus(),
     )
@@ -98,14 +104,14 @@ class ChapterDto(
     private val slug: String,
     private val title: String,
     private val subtitle: String? = null,
-    private val chapterNumber: Float,
+    private val chapterNumber: Double,
     private val releaseDate: String? = null,
 ) {
     fun toSChapter(mangaSlug: String) = SChapter(
         url = slug,
         memo = buildJsonObject { put("manga", mangaSlug) },
         name = if (subtitle.isNullOrBlank()) title else "$title - $subtitle",
-        chapterNumber = chapterNumber,
+        number = chapterNumber,
         dateUpload = Instant.tryParse(releaseDate),
     )
 }

@@ -49,7 +49,7 @@ class LibraryDto(
 @Serializable
 class MangaDetailsDto(
     @SerialName("m") val manga: MangaDto,
-    private val chapters: List<Float>,
+    private val chapters: List<Double>,
     private val chDates: Map<String, Long>,
     private val chLevels: Map<String, String>,
     private val rating: RatingDto,
@@ -62,12 +62,18 @@ class MangaDetailsDto(
             manga.type?.let { add(it) }
             addAll(manga.genres.mapNotNull { it.name })
         },
+        originalLanguage = when (manga.type?.lowercase()) {
+            "manga" -> "ja"
+            "manhwa" -> "ko"
+            "manhua" -> "zh"
+            else -> null
+        },
         status = parseStatus(manga.status),
         description = MarkdownDescription.Builder()
-            .rating(rating.avg, max = 5)
             .description(manga.description)
-            .altTitles(manga.altTitles?.split(",").orEmpty(), "Títulos alternativos")
             .build(),
+        altTitles = manga.altTitles?.split(",").orEmpty(),
+        rating = SManga.Rating.of(rating.avg, max = 5),
     )
 
     private fun parseStatus(status: String?): SManga.Status = when (status) {
@@ -84,13 +90,17 @@ class MangaDetailsDto(
         if (!showLocked && level != null) return@mapNotNull null
         SChapter(
             url = "/manga/${manga.slug}/capitulo-$key/",
-            chapterNumber = chapter,
+            number = chapter,
             dateUpload = (chDates[key] ?: 0L) * 1000L, // Dates are in seconds
             name = when (level) {
-                "login" -> "🔒 Capítulo $key (Login)"
-                "vip" -> "🔒 Capítulo $key (VIP)"
-                "pago" -> "🔒 Capítulo $key (VIP de pago)"
+                "login" -> "Capítulo $key (Login)"
+                "vip" -> "Capítulo $key (VIP)"
+                "pago" -> "Capítulo $key (VIP de pago)"
                 else -> "Capítulo $key"
+            },
+            contentAccess = when (level) {
+                "login", "vip", "pago" -> SChapter.ContentAccess.Locked
+                else -> SChapter.ContentAccess.Open
             },
         )
     }

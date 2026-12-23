@@ -40,6 +40,12 @@ class SeriesDto(
         author = this@SeriesDto.author
         artist = this@SeriesDto.artist
         genres = (this@SeriesDto.genres + listOfNotNull(type?.replaceFirstChar { it.uppercase() }))
+        originalLanguage = when (type?.lowercase()) {
+            "manga" -> "ja"
+            "manhwa" -> "ko"
+            "manhua" -> "zh"
+            else -> null
+        }
         status = when (this@SeriesDto.status) {
             "ongoing" -> SManga.Status.ONGOING
             "completed" -> SManga.Status.COMPLETED
@@ -47,14 +53,8 @@ class SeriesDto(
             "cancelled" -> SManga.Status.CANCELLED
             else -> SManga.Status.UNKNOWN
         }
-        description = buildString {
-            synopsis?.let { append(it) }
-            if (this@SeriesDto.altTitles.isNotEmpty()) {
-                if (isNotEmpty()) append("\n\n")
-                append("Alternative titles:\n")
-                append(this@SeriesDto.altTitles.joinToString("\n") { "• $it" })
-            }
-        }
+        description = synopsis
+        altTitles = this@SeriesDto.altTitles
     }
 
     fun toSChapters(lang: String) = chapters.filter { lang in it.langs }.map { it.toSChapter(slug) }
@@ -63,7 +63,7 @@ class SeriesDto(
 @Serializable
 class ChapterDto(
     private val slug: String,
-    private val number: Float,
+    private val number: Double,
     private val releasedAt: String?,
     private val translatedAt: String?,
     val langs: List<String>,
@@ -71,7 +71,7 @@ class ChapterDto(
     fun toSChapter(mangaSlug: String) = SChapter.create().apply {
         url = "$mangaSlug/$slug"
         name = "Chapter ${this@ChapterDto.number.toString().removeSuffix(".0")}"
-        chapterNumber = this@ChapterDto.number
+        number = this@ChapterDto.number
         dateUpload = Instant.tryParse(translatedAt ?: releasedAt)
     }
 }
