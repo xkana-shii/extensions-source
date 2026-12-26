@@ -202,7 +202,7 @@ class Story(
         name = this@Story.name
         contentAccess = if (isLocked) SChapter.ContentAccess.Locked else SChapter.ContentAccess.Open
         dateUpload = dateFormat.tryParseDateTime(goods.saleStartDatetime)
-        volume = volumeSortNo
+        number = volumeSortNo?.toDouble() ?: Double.NaN
         memo = buildJsonObject {
             put(MEMO_TYPE, if (isPurchased == true) TYPE_PURCHASED else TYPE_STORY)
             put(MEMO_SSID, serialStory.serialStoryId)
@@ -238,7 +238,7 @@ class Publication(
         name = (if (trial != null) "(Preview) " else "") + this@Publication.name
         contentAccess = if (isLocked) SChapter.ContentAccess.Locked else SChapter.ContentAccess.Open
         dateUpload = dateFormat.tryParseDateTime(saleDate)
-        volume = volumeSortNo
+        number = volumeSortNo?.toDouble() ?: Double.NaN
         memo = buildJsonObject {
             put(
                 MEMO_TYPE,

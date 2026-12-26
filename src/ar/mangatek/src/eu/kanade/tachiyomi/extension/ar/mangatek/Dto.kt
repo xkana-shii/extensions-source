@@ -4,6 +4,7 @@ import keiyoushi.source.model.MangasPage
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.SerialName
@@ -77,12 +78,7 @@ class MangaData(
             .description(this@MangaData.description)
             .build()
         genres = tags.map { it.name }
-        originalLanguage = when (type?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
         thumbnailUrl = cover
         status = when (this@MangaData.status) {
             "ongoing" -> SManga.Status.ONGOING

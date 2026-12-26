@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.extension.pt.mangastop
 import keiyoushi.source.model.MangasPage
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParseDate
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -82,12 +83,7 @@ internal class ObraDto(
         description = sinopse?.let { Jsoup.parseBodyFragment(it).wholeText().trim() }
         altTitles = listOfNotNull(alternativo)
         genres = (generos.map { it.nome } + listOfNotNull(tipo))
-        originalLanguage = when (tipo?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(tipo)
         status = when (this@ObraDto.status?.lowercase()) {
             "ongoing" -> SManga.Status.ONGOING
             "completed" -> SManga.Status.COMPLETED

@@ -391,6 +391,7 @@ abstract class Luscious :
                 url = part.url,
                 name = if (parts.size == 1) "Chapter" else "Part ${i + 1}",
                 number = (i + 1).toDouble(),
+                dateUpload = part.date,
             )
         }.reversed()
     }

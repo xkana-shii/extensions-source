@@ -11,6 +11,7 @@ import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.asJsoup
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.firstInstanceOrNull
 import keiyoushi.utils.ownTextOrNull
 import keiyoushi.utils.parseAs
@@ -165,12 +166,7 @@ abstract class YiiMadara : KeiSource() {
         artist = document.info("Artist")?.names()
         val type = document.info("Type")?.value()
         genres = document.info("Genre")?.nameList().orEmpty() + listOfNotNull(type)
-        originalLanguage = when (type?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
         status = when (document.info("Status")?.text()?.lowercase()) {
             "ongoing" -> SManga.Status.ONGOING
             "completed" -> SManga.Status.COMPLETED

@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.extension.es.colorcitoscan
 
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -97,12 +98,7 @@ class ProjectDetailsDto(
                 genders.mapNotNull { it.gender?.name }
             )
             .distinct()
-        originalLanguage = when (origins.firstNotNullOfOrNull { it.origin?.name }?.substringBefore(" ")?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(origins.firstNotNullOfOrNull { it.origin?.name }?.substringBefore(" "))
         author = autors.mapNotNull { it.name }.joinToString().takeIf { it.isNotBlank() }
         artist = artists.mapNotNull { it.name }.joinToString().takeIf { it.isNotBlank() }
     }

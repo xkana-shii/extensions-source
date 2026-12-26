@@ -4,6 +4,7 @@ import keiyoushi.source.model.Page
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.SerialName
@@ -47,12 +48,7 @@ class MangaDto(
             .build(),
         altTitles = altTitleList(),
         genres = listOfNotNull(type) + genres?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty(),
-        originalLanguage = when (type?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        },
+        originalLanguage = comicTypeLanguage(type),
         status = when (status?.trim()?.lowercase()) {
             "ongoing", "publishing", "currently_publishing", "em_andamento", "em andamento", "lancamento", "lançamento" -> SManga.Status.ONGOING
             "completed", "complete", "finished", "finished_publishing", "completo" -> SManga.Status.COMPLETED

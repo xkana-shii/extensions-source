@@ -11,6 +11,7 @@ import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.asJsoup
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.get
 import keiyoushi.utils.string
 import kotlinx.serialization.json.JsonElement
@@ -171,12 +172,7 @@ abstract class ZManga : KeiSource() {
             if (it.isNotEmpty() && it != "-" && genres.none { genre -> genre.contains(it, true) }) {
                 genres = genres + it
             }
-            originalLanguage = when (it.trim().lowercase()) {
-                "manga" -> "ja"
-                "manhwa" -> "ko"
-                "manhua" -> "zh"
-                else -> null
-            }
+            originalLanguage = comicTypeLanguage(it)
         }
 
         altTitles = listOfNotNull(document.selectFirst(altNameSelector)?.ownText())

@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.extension.tr.hattoriscans
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -71,12 +72,7 @@ class MangaDetailsDto(
             type?.let { add(it.replaceFirstChar(Char::uppercase)) }
             genres.mapTo(this) { it.name }
         },
-        originalLanguage = when (type?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        },
+        originalLanguage = comicTypeLanguage(type),
         altTitles = alternativeTitles,
         rating = SManga.Rating.of(ratingAverage?.takeIf { ratingCount != 0 }, max = 5, votes = ratingCount),
         description = MarkdownDescription.Builder()

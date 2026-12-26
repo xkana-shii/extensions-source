@@ -12,6 +12,7 @@ import keiyoushi.source.model.SManga
 import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.MarkdownDescription
 import keiyoushi.utils.asJsoup
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.extractNextJs
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.textOrNull
@@ -105,12 +106,7 @@ abstract class Ritto : KeiSource() {
         author = info["Autor"]
         artist = info["Arte"]
         genres = (listOfNotNull(info["Tipo"]) + select(".obra-head__generos a").map { it.text() })
-        originalLanguage = when (info["Tipo"]?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(info["Tipo"])
         status = when (info["Estado"]) {
             "En emisión" -> SManga.Status.ONGOING
             "Finalizado" -> SManga.Status.COMPLETED

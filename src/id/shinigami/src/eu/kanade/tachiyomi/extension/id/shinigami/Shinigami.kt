@@ -12,6 +12,7 @@ import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.firstInstanceOrNull
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.toJsonElement
@@ -167,12 +168,7 @@ abstract class Shinigami : KeiSource() {
             stats = SManga.Stats(views = mangaDetails.viewCount, followers = mangaDetails.bookmarkCount)
 
             genres = (mangaDetails.taxonomy["Genre"].orEmpty() + mangaDetails.taxonomy["Format"].orEmpty()).map { it.name }
-            originalLanguage = when (mangaDetails.taxonomy["Format"]?.singleOrNull()?.name?.lowercase()) {
-                "manga" -> "ja"
-                "manhwa" -> "ko"
-                "manhua" -> "zh"
-                else -> null
-            }
+            originalLanguage = comicTypeLanguage(mangaDetails.taxonomy["Format"]?.singleOrNull()?.name)
         }
     }
 

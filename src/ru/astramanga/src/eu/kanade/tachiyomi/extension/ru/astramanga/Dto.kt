@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.extension.ru.astramanga
 
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -67,12 +68,7 @@ class TitleDto(
             this@TitleDto.genres?.mapNotNull { it.name }?.let { addAll(it) }
             tags?.mapNotNull { it.name }?.let { addAll(it) }
         }.filter { it.isNotBlank() }.distinct()
-        originalLanguage = when (type) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
         status = parseStatus(this@TitleDto.status)
         memo = buildJsonObject {
             put("id", id)

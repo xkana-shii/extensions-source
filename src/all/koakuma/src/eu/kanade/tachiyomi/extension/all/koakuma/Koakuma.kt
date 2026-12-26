@@ -283,6 +283,11 @@ abstract class Koakuma :
             description = MarkdownDescription.Builder().apply {
                 url.searchFields().forEach { (label, values) -> field(label, values) }
             }.build()
+            // the first gallery's, not the search's
+            altTitles = emptyList()
+            rating = null
+            stats = SManga.Stats()
+            extraInfo = emptyList()
             status = SManga.Status.ONGOING
             updateStrategy = UpdateStrategy.ALWAYS_UPDATE
         }

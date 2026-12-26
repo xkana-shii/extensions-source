@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.multisrc.imperiomanhwa
 
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
+import keiyoushi.utils.comicTypeLanguage
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -69,12 +70,7 @@ class SeriesDto(
         altTitles = this@SeriesDto.altTitles
         genres = (listOfNotNull(type?.replaceFirstChar(Char::uppercase)) + this@SeriesDto.genres.map { it.name } + tags.takeIf { withTags }.orEmpty().map { it.name })
             .distinctBy(String::lowercase)
-        originalLanguage = when (type?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
         status = when (this@SeriesDto.status) {
             "ongoing" -> SManga.Status.ONGOING
             "completed" -> SManga.Status.COMPLETED

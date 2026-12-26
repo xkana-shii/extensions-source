@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.extension.en.nexcomic
 
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
+import keiyoushi.utils.comicTypeLanguage
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -46,12 +47,7 @@ class SeriesDto(
         author = authors.joinToString().ifEmpty { null }
         artist = artists.joinToString().ifEmpty { null }
         genres = (listOfNotNull(type) + this@SeriesDto.genres + tags).distinct()
-        originalLanguage = when (type?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
         status = when (this@SeriesDto.status?.lowercase()) {
             "ongoing" -> SManga.Status.ONGOING
             "completed" -> SManga.Status.COMPLETED

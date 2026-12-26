@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.extension.id.siimanga
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
@@ -52,12 +53,7 @@ class ComicDto(
         title = this@ComicDto.title
         thumbnailUrl = coverUrl?.toHttpUrl()?.newBuilder()?.fragment(slug)?.build()?.toString()
         genres = (listOfNotNull(type?.lowercase()?.replaceFirstChar(Char::titlecase)) + this@ComicDto.genres).distinct()
-        originalLanguage = when (type?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
         status = when (this@ComicDto.status) {
             "ONGOING" -> SManga.Status.ONGOING
             "COMPLETED" -> SManga.Status.COMPLETED

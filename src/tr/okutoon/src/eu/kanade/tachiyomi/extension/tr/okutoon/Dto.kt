@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.extension.tr.okutoon
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParseDateTime
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -76,12 +77,7 @@ class SeriesDetailsDto(
             formatTags.mapTo(this) { it.label }
             categories.mapTo(this) { it.name }
         },
-        originalLanguage = when (type?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        },
+        originalLanguage = comicTypeLanguage(type),
         status = when (status) {
             "ongoing" -> SManga.Status.ONGOING
             "completed" -> SManga.Status.COMPLETED

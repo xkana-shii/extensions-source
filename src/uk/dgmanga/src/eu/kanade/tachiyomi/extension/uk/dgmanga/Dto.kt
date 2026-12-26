@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.extension.uk.dgmanga
 
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
+import keiyoushi.utils.comicTypeLanguage
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlin.time.Instant
@@ -74,12 +75,7 @@ class SMangaDto(
             this@SMangaDto.genres?.map { it }?.let { addAll(it) }
             tags?.map { it }?.let { addAll(it) }
         }
-        originalLanguage = when (type) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
         status = when (translationStatus) {
             "Покинуто" -> SManga.Status.DROPPED
             "Завершено" -> SManga.Status.COMPLETED

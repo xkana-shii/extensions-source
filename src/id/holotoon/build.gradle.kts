@@ -13,4 +13,8 @@ keiyoushi {
         lang = "id"
         baseUrl = "https://holodek.run"
     }
+
+    deeplink {
+        path("/comic/..*")
+    }
 }

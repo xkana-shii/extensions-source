@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.extension.es.jabrascan
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.string
 import keiyoushi.utils.stringOrNull
 import keiyoushi.utils.tryParseDate
@@ -36,12 +37,7 @@ class WorkDto(
         thumbnailUrl = images.firstOrNull()?.let { "$IMAGE_URL/${it.substringBeforeLast('.')}-900w.webp" }
         author = this@WorkDto.author
         genres = categories.orEmpty().flatMap { it.split(",") }.map { it.trim() }.filter { it.isNotEmpty() }
-        originalLanguage = when (type?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
         description = MarkdownDescription.Builder()
             .description(synopsisText())
             .build()

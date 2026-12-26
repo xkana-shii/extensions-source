@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.extension.es.platinumlilyscan
 
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -36,12 +37,7 @@ class SeriesDto(
         this.author = this@SeriesDto.author
         this.artist = this@SeriesDto.artist
         this.genres = this@SeriesDto.genres?.mapNotNull { it.genre?.name }.orEmpty()
-        this.originalLanguage = when (type) {
-            "MANGA" -> "ja"
-            "MANHWA" -> "ko"
-            "MANHUA" -> "zh"
-            else -> null
-        }
+        this.originalLanguage = comicTypeLanguage(type)
         this.status = when (this@SeriesDto.status) {
             "ONGOING" -> SManga.Status.ONGOING
             "COMPLETED" -> SManga.Status.COMPLETED

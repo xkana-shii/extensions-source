@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.extension.id.komikrealm
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -71,12 +72,7 @@ class Series(
         author = names["author"]?.joinToString()
         artist = names["artist"]?.joinToString()
         genres = (listOf(type) + names["genre"].orEmpty())
-        originalLanguage = when (type.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
         description = MarkdownDescription.Builder()
             .description(synopsis)
             .build()

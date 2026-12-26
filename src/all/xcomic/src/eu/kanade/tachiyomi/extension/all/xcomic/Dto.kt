@@ -383,7 +383,7 @@ class ChapterData(
             },
             number = number ?: Double.NaN,
             scanlators = listOfNotNull(editionLabel.normalizeEditionLabel() ?: uploader),
-            dateUpload = dateModify ?: dateCreate ?: datePublic ?: 0L,
+            dateUpload = dateCreate ?: datePublic ?: dateModify ?: 0L,
             memo = buildJsonObject {
                 urlPath?.let { put(CHAPTER_URL_PATH_MEMO, it) }
                 put(CHAPTER_COMIC_ID_MEMO, comicId)

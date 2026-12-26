@@ -13,6 +13,7 @@ import keiyoushi.source.model.SManga
 import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.MarkdownDescription
 import keiyoushi.utils.asJsoup
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.firstInstance
 import keiyoushi.utils.firstInstanceOrNull
 import keiyoushi.utils.parseAs
@@ -123,12 +124,7 @@ abstract class QtoonUnoriginal : KeiSource() {
             .build()
         altTitles = document.selectFirst("#alt-titles")?.textNodes().orEmpty().map { it.text() }
         // The series' path starts with its type
-        originalLanguage = when (document.selectFirst("link[rel=canonical]")?.absUrl("href")?.toHttpUrlOrNull()?.pathSegments?.firstOrNull()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(document.selectFirst("link[rel=canonical]")?.absUrl("href")?.toHttpUrlOrNull()?.pathSegments?.firstOrNull())
     }
 
     private fun parseChapters(document: Document) = document.select("#episode-list > li[data-ep-num]").mapNotNull { row ->

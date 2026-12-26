@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.extension.id.mikoroku
 
 import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.get
 import keiyoushi.utils.stringOrNull
 import kotlinx.serialization.SerialName
@@ -62,12 +63,7 @@ class MangaDto(
         artist = this@MangaDto.artist?.takeIf { it.isNotEmpty() }
         genres = (listOfNotNull(type?.toTypeName()) + demographic.orEmpty() + this@MangaDto.genres.orEmpty() + tags.orEmpty() + femaleTags.orEmpty() + maleTags.orEmpty())
             .distinctBy { it.lowercase() }
-        originalLanguage = when (type) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
         status = when (this@MangaDto.status) {
             "ongoing" -> SManga.Status.ONGOING
             "completed" -> SManga.Status.COMPLETED

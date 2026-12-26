@@ -4,6 +4,7 @@ import keiyoushi.source.model.MangasPage
 import keiyoushi.source.model.Page
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
@@ -57,12 +58,7 @@ internal class ComicDto(
         altTitles = this@ComicDto.altTitles.orEmpty()
         genres = (listOfNotNull(type?.lowercase()) + this@ComicDto.genres.orEmpty().map { it.name })
             .map { it.toTitleCase() }
-        originalLanguage = when (type?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
         status = parseStatus(seriesStatus)
     }
 

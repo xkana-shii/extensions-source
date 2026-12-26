@@ -16,6 +16,7 @@ import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.asJsoup
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.firstInstanceOrNull
 import keiyoushi.utils.getPreferencesLazy
 import keiyoushi.utils.parseAs
@@ -78,12 +79,7 @@ abstract class Desu :
             manga.altTitles = listOf(if (isEng.equals("rus")) name else russian) + synonyms.orEmpty()
             manga.rating = SManga.Rating.of(score?.value, max = 10, votes = score?.votes)
             manga.genres = listOf(category, rawAgeStop).filter { it.isNotEmpty() } + genres?.map { it.name }.orEmpty()
-            manga.originalLanguage = when (kind) {
-                "manga" -> "ja"
-                "manhwa" -> "ko"
-                "manhua" -> "zh"
-                else -> null
-            }
+            manga.originalLanguage = comicTypeLanguage(kind)
             manga.status = when (trans_status) {
                 "continued" -> SManga.Status.ONGOING
 

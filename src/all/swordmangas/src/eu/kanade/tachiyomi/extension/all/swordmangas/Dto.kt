@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.extension.all.swordmangas
 
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -38,12 +39,7 @@ class SeriesDto(
         thumbnailUrl = cover
         description = if (english) synopsisEn ?: synopsis else synopsis
         genres = (listOfNotNull(type) + this@SeriesDto.genres)
-        originalLanguage = when (type?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
         status = this@SeriesDto.status.orEmpty().lowercase().let {
             when {
                 "emisi" in it -> SManga.Status.ONGOING

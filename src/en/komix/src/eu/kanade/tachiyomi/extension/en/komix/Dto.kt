@@ -2,6 +2,8 @@ package eu.kanade.tachiyomi.extension.en.komix
 
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
+import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -43,18 +45,6 @@ class GenreDto(
 class MangaPageDto(
     val manga: MangaDto,
     val chapters: List<ChapterDto>,
-    val jsonLd: String? = null,
-)
-
-@Serializable
-class LdJsonDto(
-    @SerialName("@graph") val graph: List<LdNodeDto>? = null,
-)
-
-@Serializable
-class LdNodeDto(
-    @SerialName("@type") val type: String? = null,
-    val description: String? = null,
 )
 
 @Serializable
@@ -63,37 +53,32 @@ class MangaDto(
     val slug: String,
     private val author: String? = null,
     private val artist: String? = null,
+    private val description: String?,
     private val status: String? = null,
     private val type: String? = null,
     @SerialName("cover_image") private val coverImage: String? = null,
     private val genres: List<GenreDto>? = null,
     @SerialName("alternative_titles") private val alternativeTitles: List<String>? = null,
 ) {
-    fun toSManga(baseUrl: HttpUrl, synopsis: String?) = SManga.create().apply {
-        url = slug
-        title = this@MangaDto.title.trim()
-        author = this@MangaDto.author
-        artist = this@MangaDto.artist
-        description = synopsis?.trim()?.ifEmpty { null }
-        altTitles = alternativeTitles.orEmpty()
-        genres = (listOfNotNull(type?.replaceFirstChar(Char::uppercase)) + this@MangaDto.genres.orEmpty().map { it.name })
-            .distinct()
-        originalLanguage = when (type?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
-        status = when (this@MangaDto.status) {
+    fun toSManga(baseUrl: HttpUrl) = SManga(
+        url = slug,
+        title = title.trim(),
+        altTitles = alternativeTitles.orEmpty(),
+        originalLanguage = comicTypeLanguage(type),
+        thumbnailUrl = coverImage?.let { baseUrl.resolve(it)?.toString() },
+        artist = artist,
+        author = author,
+        status = when (status) {
             "ongoing" -> SManga.Status.ONGOING
             "completed" -> SManga.Status.COMPLETED
             "hiatus" -> SManga.Status.ON_HIATUS
             "cancelled" -> SManga.Status.CANCELLED
             "dropped" -> SManga.Status.DROPPED
             else -> SManga.Status.UNKNOWN
-        }
-        thumbnailUrl = coverImage?.let { baseUrl.resolve(it)?.toString() }
-    }
+        },
+        description = MarkdownDescription.Builder().description(description).build(),
+        genres = (listOfNotNull(type?.replaceFirstChar(Char::uppercase)) + genres.orEmpty().map { it.name }).distinct(),
+    )
 }
 
 @Serializable

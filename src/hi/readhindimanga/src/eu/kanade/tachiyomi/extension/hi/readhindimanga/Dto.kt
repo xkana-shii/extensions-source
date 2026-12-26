@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.extension.hi.readhindimanga
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.Serializable
 import kotlin.time.Instant
@@ -32,12 +33,7 @@ class MangaDto(
         author = authors.cleanNames()
         artist = artists.cleanNames()
         genres = this@MangaDto.genres?.withoutTypeTags().orEmpty()
-        originalLanguage = when (type?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
         status = when (this@MangaDto.status?.lowercase()) {
             "completed" -> SManga.Status.COMPLETED
             "ongoing" -> SManga.Status.ONGOING

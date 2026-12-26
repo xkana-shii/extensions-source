@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.extension.en.coolmic
 
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
+import keiyoushi.utils.MarkdownDescription
 import keiyoushi.utils.tryParseDate
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -56,7 +57,9 @@ class Title(
         artist = artists?.joinToString { it.name },
         status = if (isCompleted == true) SManga.Status.COMPLETED else SManga.Status.ONGOING,
         contentRating = if (isMature == true) SManga.ContentRating.Adults else null,
-        description = summary,
+        description = MarkdownDescription.Builder()
+            .description(summary)
+            .build(),
         extraInfo = listOf(
             SManga.ExtraInfo("Publisher", agency),
             SManga.ExtraInfo("Rating", "18+".takeIf { isMature == true }),

@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.extension.fr.nebulascans
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -72,12 +73,7 @@ class SeriesDto(
             SManga.ExtraInfo("Année", annee?.toString()),
             SManga.ExtraInfo("Équipe", teams),
         )
-        originalLanguage = when (type) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
         genres = this@SeriesDto.genres.orEmpty().map { it.nom }
         status = when (statut) {
             "en_cours" -> SManga.Status.ONGOING

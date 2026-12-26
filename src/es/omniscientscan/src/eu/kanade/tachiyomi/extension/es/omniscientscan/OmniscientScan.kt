@@ -12,6 +12,7 @@ import keiyoushi.source.model.SManga
 import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.MarkdownDescription
 import keiyoushi.utils.asJsoup
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.firstInstanceOrNull
 import keiyoushi.utils.getBooleanOrNull
 import keiyoushi.utils.parseAs
@@ -107,12 +108,7 @@ abstract class OmniscientScan : KeiSource() {
         title = selectFirst("h1.fx-title")!!.text()
         thumbnailUrl = selectFirst(".fx-cover img.cover")?.absUrl("src")
         genres = detail("Género")?.split(",")?.mapNotNull { it.trim().ifEmpty { null } }.orEmpty()
-        originalLanguage = when (detail("Tipo")?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(detail("Tipo"))
         status = selectFirst(".fx-dl div:has(dt:containsOwn(Estado)) .ok")?.let {
             when {
                 it.hasClass("end") -> SManga.Status.COMPLETED

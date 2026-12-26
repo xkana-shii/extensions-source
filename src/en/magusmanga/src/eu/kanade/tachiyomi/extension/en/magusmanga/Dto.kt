@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.extension.en.magusmanga
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.Serializable
 import org.jsoup.Jsoup
@@ -59,12 +60,7 @@ class SeriesDetailsDto(
         artist = artist,
         status = statusOf(status),
         genres = (listOf(type.lowercase().replaceFirstChar(Char::titlecase)) + genres.map { it.name }).distinct(),
-        originalLanguage = when (type.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        },
+        originalLanguage = comicTypeLanguage(type),
         description = MarkdownDescription.Builder()
             .description(description?.let { Jsoup.parseBodyFragment(it, baseUrl).body() })
             .build(),

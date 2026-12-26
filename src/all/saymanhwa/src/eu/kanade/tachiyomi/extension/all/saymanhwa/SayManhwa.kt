@@ -13,6 +13,7 @@ import keiyoushi.source.model.SManga
 import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.MarkdownDescription
 import keiyoushi.utils.asJsoup
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.firstInstanceOrNull
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.toJsonElement
@@ -132,12 +133,7 @@ abstract class SayManhwa : KeiSource() {
         val genresContent = document.select(".series-v72-genres a").map { it.text() }
         genres = (listOfNotNull(type) + genresContent)
             .distinct()
-        originalLanguage = when (type?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
 
         val altTitles = document.selectFirst(".series-v72-alt")?.text()?.let { altText ->
             val separator = ALT_TITLE_SEPARATORS.firstOrNull { it in altText } ?: ", "

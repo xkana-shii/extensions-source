@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.extension.all.swarm
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParseDate
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -90,12 +91,7 @@ class ComicDto(
         author = authors?.takeIf { it.isNotEmpty() }?.joinToString() ?: this@ComicDto.author?.takeIf { it.isNotBlank() }
         artist = artists?.takeIf { it.isNotEmpty() }?.joinToString() ?: this@ComicDto.artist?.takeIf { it.isNotBlank() }
         val typeName = type?.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() }
-        originalLanguage = when (type?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
         // Also holds numbers and the type ("1", "MANHWA")
         val demographicName = demographic?.takeIf { it.lowercase() in DEMOGRAPHICS }?.replaceFirstChar { it.uppercase() }
         genres = (listOfNotNull(typeName, demographicName) + this@ComicDto.genres.orEmpty() + tags.orEmpty())

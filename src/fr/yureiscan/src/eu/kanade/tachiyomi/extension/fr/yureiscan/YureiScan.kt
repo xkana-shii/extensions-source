@@ -13,6 +13,7 @@ import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.source.model.UpdateStrategy
 import keiyoushi.utils.MarkdownDescription
 import keiyoushi.utils.asJsoup
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.tryParseDate
 import okhttp3.HttpUrl
@@ -106,12 +107,7 @@ abstract class YureiScan : KeiSource() {
         author = info["Auteur"]
         artist = info["Artiste"]
         genres = select(".genres-list .genre-tag").map { it.text() }
-        originalLanguage = when (info["Type"]?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(info["Type"])
         status = when (info["Statut"]?.lowercase()) {
             "en cours" -> SManga.Status.ONGOING
             "terminé" -> SManga.Status.COMPLETED

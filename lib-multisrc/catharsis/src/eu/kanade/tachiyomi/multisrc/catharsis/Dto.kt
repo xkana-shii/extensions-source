@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.multisrc.catharsis
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.stringOrNull
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -56,12 +57,7 @@ class MangaDto(
             addAll(generos.map { it.genre.nombre })
             if (nsfw) add("+18")
         }.distinct()
-        originalLanguage = when (tipo?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa", "manwha" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(tipo)
         description = MarkdownDescription.Builder()
             // The site prints "None" for series without a synopsis
             .description(descripcion?.takeUnless { it == "None" })

@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.extension.es.lectortmoonlineunoriginal
 
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -47,12 +48,7 @@ class MangaDto(
         author = this@MangaDto.author
         artist = this@MangaDto.artist
         genres = (listOfNotNull(type) + this@MangaDto.genres.map { it.name })
-        originalLanguage = when (type?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
         status = this@MangaDto.status.orEmpty().lowercase().let {
             when {
                 "curso" in it -> SManga.Status.ONGOING

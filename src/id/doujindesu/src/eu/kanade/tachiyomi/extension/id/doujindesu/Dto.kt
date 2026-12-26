@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.extension.id.doujindesu
 
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -167,12 +168,7 @@ class MangaItem(
         genres = termMap["genre"]
             ?.sortedBy { it.lowercase() }
             ?.map { it.toTitleCase() }.orEmpty()
-        originalLanguage = when (this@MangaItem.type.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(this@MangaItem.type)
     }
 }
 

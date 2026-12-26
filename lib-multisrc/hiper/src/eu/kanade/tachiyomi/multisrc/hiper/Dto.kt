@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.multisrc.hiper
 import keiyoushi.source.model.Page
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
+import keiyoushi.utils.comicTypeLanguage
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -34,12 +35,7 @@ class MangaDto(
         artist = artists?.joinToString()
         author = authors?.joinToString()
         genres = ((this@MangaDto.genres ?: emptyList()) + listOfNotNull(type, this@MangaDto.contentRating))
-        originalLanguage = when (type?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
         status = when (this@MangaDto.status?.lowercase()) {
             "ongoing" -> SManga.Status.ONGOING
             "hiatus" -> SManga.Status.ON_HIATUS

@@ -22,6 +22,7 @@ import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.MarkdownDescription
 import keiyoushi.utils.asJsoup
 import keiyoushi.utils.attrOrNull
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.getPreferences
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.selectLast
@@ -41,6 +42,7 @@ import org.jsoup.parser.Parser
 import java.time.format.DateTimeFormatter
 import java.util.Calendar
 import java.util.Locale
+import kotlin.math.round
 
 @Source
 abstract class ComX :
@@ -218,12 +220,7 @@ abstract class ComX :
             add(parseCategory(document.selectLast(".speedbar a")?.text().orEmpty()))
             addAll(document.select("div.page__tags a").eachText())
         }
-        originalLanguage = when (document.selectLast(".speedbar a")?.text()?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(document.selectLast(".speedbar a")?.text())
 
         status = parseStatus(document.getPageListItem("Статус"))
 
@@ -289,7 +286,7 @@ abstract class ComX :
                             // Extra have a certain word in title or contains exactly `# 1` in title.
                             // Regex should exclude any #1.0, #12 but match `#1-`, `#1:` or `# 1 `.
                             if (isExtraChapter(chap.title) || noInfoExtra.containsMatchIn(chap.title)) {
-                                counter + 0.1
+                                counter.nextExtra()
                             } else {
                                 if (anyNumber != null && (anyNumber - counter) in 0.0..1.0) {
                                     anyNumber
@@ -302,7 +299,7 @@ abstract class ComX :
                         if (anyNumber != null && (anyNumber - counter) in 0.0..1.0) {
                             anyNumber
                         } else {
-                            counter + 0.1
+                            counter.nextExtra()
                         }
                     }
                 } else {
@@ -315,6 +312,9 @@ abstract class ComX :
             }
         }.asReversed()
     }
+
+    // rounded because 0.1 steps drift as a Double (1.2000000000000002)
+    private fun Double.nextExtra(): Double = round((this + 0.1) * 10) / 10
 
     private fun isExtraChapter(title: String): Boolean {
         val lower = title.lowercase()

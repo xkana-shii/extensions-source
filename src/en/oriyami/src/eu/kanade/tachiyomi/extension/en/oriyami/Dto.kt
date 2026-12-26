@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.extension.en.oriyami
 
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -66,12 +67,7 @@ class MangaDetails(
         author = mangakas.joinToString().ifEmpty { null }
         thumbnailUrl = coverUrl
         genres = (listOfNotNull(type, demographic) + this@MangaDetails.genres).distinct()
-        originalLanguage = when (type.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
         status = parseStatus(this@MangaDetails.status)
         description = buildString {
             if (hasAnimeAdaptation) append("Has anime", "\n\n")

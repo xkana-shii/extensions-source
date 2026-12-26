@@ -12,6 +12,7 @@ import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.asJsoup
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.getTurnstileToken
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.toJsonRequestBody
@@ -107,12 +108,7 @@ abstract class CrunchyScanSt : KeiSource() {
         // The type comes with a flag emoji, e.g. "🇰🇷 Manhwa".
         val type = info["Type"]?.substringAfter(' ')
         genres = (listOfNotNull(type) + series?.genres.orEmpty())
-        originalLanguage = when (type?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
         status = when (info["Statut"]) {
             "En Cours" -> SManga.Status.ONGOING
             "Terminé" -> SManga.Status.COMPLETED

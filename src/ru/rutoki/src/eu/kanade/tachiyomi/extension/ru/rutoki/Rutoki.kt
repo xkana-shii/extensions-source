@@ -143,7 +143,6 @@ abstract class Rutoki :
         SwitchPreferenceCompat(screen.context).apply {
             key = PREF_SHOW_LOCKED
             title = "Показывать главы по подписке"
-            summary = "Отмечены 🔒"
             setDefaultValue(false)
         }.also(screen::addPreference)
     }

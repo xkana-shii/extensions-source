@@ -13,6 +13,7 @@ import keiyoushi.source.model.SManga
 import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.MarkdownDescription
 import keiyoushi.utils.asJsoup
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.firstInstance
 import keiyoushi.utils.firstInstanceOrNull
 import keiyoushi.utils.string
@@ -112,12 +113,7 @@ abstract class MyNimeku : KeiSource() {
         thumbnailUrl = document.selectFirst(".komik-series-hero__cover img")?.imageUrl()
         author = document.tableValue("Author")
         genres = (document.select(".komik-series-taxonomy__terms a").map { it.text() } + listOfNotNull(document.tableValue("Type")))
-        originalLanguage = when (document.tableValue("Type")?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(document.tableValue("Type"))
         status = when (document.tableValue("Status")?.lowercase()) {
             "on-going" -> SManga.Status.ONGOING
             "completed" -> SManga.Status.COMPLETED

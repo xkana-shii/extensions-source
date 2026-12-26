@@ -12,6 +12,7 @@ import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.asJsoup
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.parseCount
 import keiyoushi.utils.string
@@ -90,12 +91,7 @@ abstract class ManhuaTop : KeiSource() {
         artist = document.metadata("Artist").joinToString().ifEmpty { null }
         genres = (document.metadata("Type") + document.select(".genre-chips a, .tags-chips a").eachText())
             .distinctBy(String::lowercase)
-        originalLanguage = when (document.metadata("Type").firstOrNull()?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(document.metadata("Type").firstOrNull())
         status = when (document.selectFirst(".detail-stats .status-badge")?.text()?.lowercase()) {
             "ongoing" -> SManga.Status.ONGOING
             "completed" -> SManga.Status.COMPLETED

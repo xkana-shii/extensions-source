@@ -17,6 +17,7 @@ import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.asJsoup
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.getPreferencesLazy
 import kotlinx.serialization.json.JsonElement
 import okhttp3.HttpUrl
@@ -116,12 +117,7 @@ abstract class WeebCentral :
                 thumbnailUrl = sourceImg()
                 author = select("ul > li:has(strong:contains(Author)) > span > a").joinToString { it.text() }
                 genres = select("ul > li:has(strong:contains(Tag),strong:contains(Type)) a").map { it.text() }
-                originalLanguage = when (selectFirst("ul > li:has(strong:contains(Type)) a")?.text()?.lowercase()) {
-                    "manga" -> "ja"
-                    "manhwa" -> "ko"
-                    "manhua" -> "zh"
-                    else -> null
-                }
+                originalLanguage = comicTypeLanguage(selectFirst("ul > li:has(strong:contains(Type)) a")?.text())
                 status = selectFirst("ul > li:has(strong:contains(Status)) > a").parseStatus()
             }
 

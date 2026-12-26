@@ -4,6 +4,7 @@ import keiyoushi.source.model.Page
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -44,12 +45,7 @@ class WorkDto(
             demographic?.takeIf { it != "NONE" }?.let(::add)
             workGenres.mapNotNullTo(this) { it.genres?.name }
         }.map(::humanize).distinct()
-        originalLanguage = when (type?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
         status = when (this@WorkDto.status) {
             "RELEASING" -> SManga.Status.ONGOING
             "COMPLETED" -> SManga.Status.COMPLETED

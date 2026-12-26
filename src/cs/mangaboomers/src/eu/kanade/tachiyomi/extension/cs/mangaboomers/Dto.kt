@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.extension.cs.mangaboomers
 
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParseDateTime
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
@@ -68,12 +69,7 @@ class MangaInfoDto(
             "zrušeno" -> SManga.Status.CANCELLED
             else -> SManga.Status.UNKNOWN
         }
-        originalLanguage = when (type?.trim()?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
         description = this@MangaInfoDto.description?.takeIf { it.isNotBlank() }?.let { html ->
             val body = Jsoup.parseBodyFragment(html).body()
             val paragraphs = body.select("p").ifEmpty { listOf(body) }

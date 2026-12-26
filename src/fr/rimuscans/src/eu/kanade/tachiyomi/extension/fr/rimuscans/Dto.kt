@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.extension.fr.rimuscans
 
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -80,12 +81,7 @@ class ComicSeriesLd(
             else -> SManga.Status.UNKNOWN
         }
         genres = (listOfNotNull(typeLabel.toTypeLabel()) + this@ComicSeriesLd.genre)
-        originalLanguage = when (typeLabel?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(typeLabel)
     }
 
     private fun String?.toTypeLabel(): String? = when (this?.lowercase()) {

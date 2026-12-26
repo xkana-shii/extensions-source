@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.extension.es.komiwa
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
@@ -60,12 +61,7 @@ class MangaDto(
     fun toSMangaDetails() = toSManga().apply {
         author = authors?.joinToString { it.name }?.ifEmpty { null }
         genres = listOfNotNull(type?.name, demography?.name).plus(this@MangaDto.genres.orEmpty().map { it.name })
-        originalLanguage = when (type?.name?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type?.name)
         status = when (this@MangaDto.status?.slug) {
             "ongoing" -> SManga.Status.ONGOING
             "completed" -> SManga.Status.COMPLETED

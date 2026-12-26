@@ -13,6 +13,7 @@ import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.asJsoup
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.firstInstance
 import keiyoushi.utils.textOrNull
 import kotlinx.serialization.json.JsonElement
@@ -99,12 +100,7 @@ abstract class PointZeroToons : KeiSource() {
             description = document.selectFirst(".inkra-series-synopsis")?.textOrNull()
             author = detail("Autor")
             genres = listOfNotNull(detail("Tipo")?.replaceFirstChar { it.uppercase() })
-            originalLanguage = when (detail("Tipo")?.lowercase()) {
-                "manga" -> "ja"
-                "manhwa" -> "ko"
-                "manhua" -> "zh"
-                else -> null
-            }
+            originalLanguage = comicTypeLanguage(detail("Tipo"))
             status = when (detail("Status")?.lowercase()) {
                 "ongoing", "on-going" -> SManga.Status.ONGOING
                 "completed" -> SManga.Status.COMPLETED

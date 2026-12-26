@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.extension.es.ichijou
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -85,12 +86,7 @@ class WorkDetails(
             )?.imageUrl
         status = publicationStatus.toStatus()
         this.genres = (listOf(type.name) + genres.map { it.name } + workContentWarnings.map { it.name }).distinct()
-        originalLanguage = when (type.code) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type.code)
         description = MarkdownDescription.Builder()
             .info(type.name)
             .description(synopsis)

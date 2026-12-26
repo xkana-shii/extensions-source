@@ -4,6 +4,7 @@ import eu.kanade.tachiyomi.extension.en.mangauno.Mangauno.Companion.IMG_API_URL
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.SerialName
@@ -88,12 +89,7 @@ class MangaDetailsDto(
         val parsedTags = tags?.parseAs<List<String>>() ?: emptyList()
         val typeName = type?.replaceFirstChar { it.uppercase() }
         genres = (listOfNotNull(typeName) + parsedGenres + parsedTags).filter { it.isNotEmpty() }
-        originalLanguage = when (type?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
 
         this.status = when (this@MangaDetailsDto.status?.lowercase()) {
             "ongoing" -> SManga.Status.ONGOING

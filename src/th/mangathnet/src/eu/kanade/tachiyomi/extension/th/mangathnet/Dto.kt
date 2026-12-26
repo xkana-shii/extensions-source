@@ -4,6 +4,7 @@ import keiyoushi.source.model.Page
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParseDateTime
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -70,12 +71,7 @@ class SeriesDto(
         this.artist = artist
         genres = (listOf(path.split('/')[1].replaceFirstChar { it.uppercase() }) + tags)
             .distinctBy { it.lowercase() }
-        originalLanguage = when (path.split('/')[1]) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(path.split('/')[1])
         status = when (info.creativeWorkStatus) {
             "ongoing" -> SManga.Status.ONGOING
             "complete" -> SManga.Status.COMPLETED

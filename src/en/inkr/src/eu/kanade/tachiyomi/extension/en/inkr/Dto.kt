@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.extension.en.inkr
 
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -99,12 +100,7 @@ class TitleDto(
         description = summary.joinToString("\n").takeIf { it.isNotEmpty() }
         this.genres = (listOfNotNull(styleOrigin?.replace('-', ' ')?.replaceFirstChar { it.uppercase() }) + genres)
             .filter { it.isNotBlank() }
-        originalLanguage = when (styleOrigin?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(styleOrigin)
         status = when (releaseStatus?.lowercase()) {
             "ongoing" -> SManga.Status.ONGOING
             "completed" -> SManga.Status.COMPLETED

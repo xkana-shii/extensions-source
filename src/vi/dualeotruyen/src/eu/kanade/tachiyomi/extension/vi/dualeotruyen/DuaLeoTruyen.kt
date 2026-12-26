@@ -17,6 +17,7 @@ import keiyoushi.utils.MarkdownDescription
 import keiyoushi.utils.asJsoup
 import keiyoushi.utils.firstInstanceOrNull
 import keiyoushi.utils.parseAs
+import keiyoushi.utils.parseCount
 import keiyoushi.utils.runWebView
 import keiyoushi.utils.textOrNull
 import keiyoushi.utils.toJsonElement
@@ -101,10 +102,14 @@ abstract class DuaLeoTruyen : KeiSource() {
         url = manga.url,
         title = document.selectFirst(".box_info_right h1")!!.text(),
     ).apply {
+        altTitles = document.infoItem("Tên Khác")?.split(",").orEmpty()
+        stats = SManga.Stats(
+            views = document.infoItem("Lượt xem")?.parseCount(),
+            followers = document.infoItem("Lượt theo dõi")?.parseCount(),
+        )
+        extraInfo = listOf(SManga.ExtraInfo("Nhóm dịch", document.infoItem("Nhóm dịch")))
         genres = document.select(".list-tag-story a")
             .map { it.text() }
-        altTitles = document.infoItem("Tên Khác")?.split(",").orEmpty()
-        extraInfo = listOf(SManga.ExtraInfo("Nhóm dịch", document.infoItem("Nhóm dịch")))
         description = MarkdownDescription.Builder()
             .description(document.selectFirst(".story-detail-info"))
             .build()

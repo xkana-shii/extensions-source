@@ -128,6 +128,8 @@ abstract class HentaiForce : KeiSource() {
         genres = (info.links("Category") + info.links("Tags")).distinct()
         status = SManga.Status.COMPLETED
         updateStrategy = UpdateStrategy.ONLY_FETCH_ONCE
+        // these were in the description before, which a stored manga still carries
+        description = null
         extraInfo = listOf(
             SManga.ExtraInfo("Parodies", info.links("Parodies")),
             SManga.ExtraInfo("Characters", info.links("Characters")),

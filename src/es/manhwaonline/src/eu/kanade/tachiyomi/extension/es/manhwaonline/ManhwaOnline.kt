@@ -14,6 +14,7 @@ import keiyoushi.source.model.SManga
 import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.MarkdownDescription
 import keiyoushi.utils.asJsoup
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.string
 import keiyoushi.utils.tryParseDate
 import kotlinx.serialization.json.JsonElement
@@ -91,12 +92,7 @@ abstract class ManhwaOnline : KeiSource() {
         artist = document.select(".hero-by a[href*=/manga-artist/]").eachText().joinToString().ifEmpty { null }
         genres = (document.select(".hero-meta span[title=Tipo]").eachText() + document.select(".manga-genres a").eachText())
             .distinctBy(String::lowercase)
-        originalLanguage = when (document.selectFirst(".hero-meta span[title=Tipo]")?.text()?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(document.selectFirst(".hero-meta span[title=Tipo]")?.text())
         status = when (document.selectFirst(".hero-status")?.ownText()?.substringBefore("·")?.trim()?.lowercase()) {
             "en emisión" -> SManga.Status.ONGOING
             "completo" -> SManga.Status.COMPLETED

@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.multisrc.aesir
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.sha256
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.Serializable
@@ -55,12 +56,7 @@ class ComicDto(
         altTitles = this@ComicDto.altTitles
         extraInfo = listOf(SManga.ExtraInfo("Year", year?.toString()))
         genres = (listOfNotNull(type?.lowercase()?.replaceFirstChar(Char::uppercase)) + this@ComicDto.genres.map { it.name })
-        originalLanguage = when (type?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
         status = when (this@ComicDto.status) {
             "ONGOING" -> SManga.Status.ONGOING
             "END" -> SManga.Status.COMPLETED

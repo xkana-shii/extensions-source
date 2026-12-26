@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.extension.ar.dilar
 
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
+import keiyoushi.utils.MarkdownDescription
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -59,7 +60,9 @@ class SeriesDto(
         author = staff.filter { it.staff?.role == "Author" }.joinToString { it.name }.ifEmpty { null },
         artist = staff.filter { it.staff?.role == "Artist" }.joinToString { it.name }.ifEmpty { null },
         rating = SManga.Rating.of(rating?.toDoubleOrNull(), max = 10, votes = ratesCount),
-        description = summary,
+        description = MarkdownDescription.Builder()
+            .description(summary)
+            .build(),
         altTitles = altTitles(),
         genres = categories.map { it.name },
         status = when (translationStatus) {

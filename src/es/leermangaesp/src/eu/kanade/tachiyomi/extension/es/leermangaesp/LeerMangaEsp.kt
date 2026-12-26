@@ -14,6 +14,7 @@ import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.MarkdownDescription
 import keiyoushi.utils.asJsoup
 import keiyoushi.utils.attrOrNull
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.firstInstanceOrNull
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.textOrNull
@@ -124,12 +125,7 @@ abstract class LeerMangaEsp : KeiSource() {
                 document.body().attrOrNull("data-manga-tipo"),
                 document.body().attrOrNull("data-manga-demografia"),
             ) + document.select("#info-generos .genero-item").map { it.text() },
-            originalLanguage = when (document.body().attrOrNull("data-manga-tipo")?.lowercase()) {
-                "manga" -> "ja"
-                "manhwa" -> "ko"
-                "manhua" -> "zh"
-                else -> null
-            },
+            originalLanguage = comicTypeLanguage(document.body().attrOrNull("data-manga-tipo")),
             status = parseStatus(document.selectFirst("#info-block .status-text")?.text()),
             initialized = true,
         )

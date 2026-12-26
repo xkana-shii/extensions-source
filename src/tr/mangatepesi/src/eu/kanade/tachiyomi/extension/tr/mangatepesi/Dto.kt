@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.extension.tr.mangatepesi
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParseDateTime
 import kotlinx.serialization.Serializable
 import java.time.ZoneId
@@ -31,12 +32,7 @@ class MangaDto(
     fun toSMangaDetails() = toSManga().apply {
         genres = (listOfNotNull(mangaType) + mangaCategories.orEmpty().split(","))
             .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-        originalLanguage = when (mangaType?.trim()?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(mangaType)
         status = when (mangaStatus?.trim()) {
             "Devam Ediyor", "Güncel" -> SManga.Status.ONGOING
             "Tamamlandı" -> SManga.Status.COMPLETED

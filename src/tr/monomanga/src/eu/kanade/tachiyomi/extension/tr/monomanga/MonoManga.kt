@@ -12,6 +12,7 @@ import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.asJsoup
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.extractNextJs
 import keiyoushi.utils.firstInstanceOrNull
 import keiyoushi.utils.parseAs
@@ -120,12 +121,7 @@ abstract class MonoManga : KeiSource() {
             )
         }
         genres = tags
-        originalLanguage = when (dto.manga.type?.lowercase(Locale.ROOT)) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(dto.manga.type?.lowercase(Locale.ROOT))
 
         status = when (dto.manga.status?.lowercase(Locale.ROOT)) {
             "ongoing" -> SManga.Status.ONGOING

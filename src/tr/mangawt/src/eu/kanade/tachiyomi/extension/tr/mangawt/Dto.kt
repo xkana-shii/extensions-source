@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.extension.tr.mangawt
 
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -41,12 +42,7 @@ class MangaDto(
             type?.let(::add)
             addAll(this@MangaDto.genres)
         }
-        originalLanguage = when (type?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
         description = this@MangaDto.description?.trim()
         altTitles = this@MangaDto.altTitles
         status = when (this@MangaDto.status) {

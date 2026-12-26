@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.extension.pt.randomscan
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
@@ -82,12 +83,7 @@ class MangaDetail(
             SManga.ExtraInfo("Dia de lançamento", dia?.takeUnless { it == "Não Definido" }),
         ),
         genres = (listOf(tipo) + generos.map { it.name }),
-        originalLanguage = when (tipo.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        },
+        originalLanguage = comicTypeLanguage(tipo),
     )
 }
 

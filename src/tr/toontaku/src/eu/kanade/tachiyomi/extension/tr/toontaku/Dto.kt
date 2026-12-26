@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.extension.tr.toontaku
 
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
@@ -56,12 +57,7 @@ class SeriesDetailsDto(
             add(type.lowercase().replaceFirstChar(Char::uppercase))
             this@SeriesDetailsDto.genres.mapTo(this) { it.name }
         }
-        originalLanguage = when (type.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
         description = this@SeriesDetailsDto.description?.let {
             Jsoup.parseBodyFragment(it).wholeText().replace(PARAGRAPH_GAP, "\n\n").trim()
         }

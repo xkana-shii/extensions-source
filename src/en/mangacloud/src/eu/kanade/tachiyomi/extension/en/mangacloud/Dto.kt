@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.extension.en.mangacloud
 
 import android.app.Application
 import keiyoushi.source.model.SManga
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParseDateTime
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -121,12 +122,7 @@ class Manga(
                         }
                     }
             }
-            originalLanguage = when (type?.lowercase()) {
-                "manga" -> "ja"
-                "manhwa" -> "ko"
-                "manhua" -> "zh"
-                else -> null
-            }
+            originalLanguage = comicTypeLanguage(type)
             status = when (this@Manga.status) {
                 "Ongoing" -> SManga.Status.ONGOING
                 "Completed" -> SManga.Status.COMPLETED

@@ -24,3 +24,7 @@ keiyoushi {
         path("/manga/..*")
     }
 }
+
+dependencies {
+    implementation(project(":lib:i18n"))
+}

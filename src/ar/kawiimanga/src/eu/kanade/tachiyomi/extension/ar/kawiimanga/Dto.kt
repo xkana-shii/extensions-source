@@ -6,6 +6,7 @@ import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
 import keiyoushi.utils.aesDecrypt
 import keiyoushi.utils.aesGcm
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.sha256
 import keiyoushi.utils.tryParse
@@ -49,12 +50,7 @@ class Manga(
             .description(this@Manga.description)
             .build()
         genres = getGenres()
-        originalLanguage = when (type) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
         status = getStatus()
         initialized = true
     }

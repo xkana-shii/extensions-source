@@ -7,7 +7,7 @@ plugins {
 keiyoushi {
     name = "Blitz Toons"
     versionCode = 5
-    contentWarning = ContentWarning.SAFE
+    contentWarning = ContentWarning.MIXED
 
     source {
         lang = "pt-BR"

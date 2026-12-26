@@ -329,7 +329,8 @@ abstract class HentaiLoop : KeiSource() {
             altTitles = listOfNotNull(document.selectFirst(".manga-subtitle")?.text())
             stats = SManga.Stats(
                 views = document.selectFirst(".pre-meta .manga-views")?.text()?.substringAfter(':')?.parseCount(),
-                likes = document.selectFirst(".rating-buttons span#likes")?.text()?.toLongOrNull(),
+                // the site's ids read the other way around, as the description said before
+                likes = document.selectFirst(".rating-buttons span#dislikes")?.text()?.toLongOrNull(),
             )
             val terms = document.select(".manga-term-content:not(:has(> a[href*=/tag])):not(:has(> a[href*=/genres/]))")
                 .mapNotNull { div ->
@@ -344,7 +345,7 @@ abstract class HentaiLoop : KeiSource() {
                     val text = it.text()
                     add(SManga.ExtraInfo(text.substringBefore(':').trim(), text.substringAfter(':').trim()))
                 }
-                add(SManga.ExtraInfo("Dislikes", document.selectFirst(".rating-buttons span#dislikes")?.text()))
+                add(SManga.ExtraInfo("Dislikes", document.selectFirst(".rating-buttons span#likes")?.text()))
                 terms.filterNot { it.third }.forEach { add(SManga.ExtraInfo(it.first, it.second)) }
             }
             genres = buildList {

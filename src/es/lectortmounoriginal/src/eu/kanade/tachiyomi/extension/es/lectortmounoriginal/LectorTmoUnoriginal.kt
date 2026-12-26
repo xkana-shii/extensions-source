@@ -14,6 +14,7 @@ import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.asJsoup
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.firstInstance
 import keiyoushi.utils.firstInstanceOrNull
 import keiyoushi.utils.parseAs
@@ -132,12 +133,7 @@ abstract class LectorTmoUnoriginal : KeiSource() {
                 select("main div:has(> h1) ~ div a[href*=/manga-genre/]").map { it.text() }
             )
 
-        originalLanguage = when (badges.firstOrNull()?.lowercase(Locale.ROOT)) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(badges.firstOrNull()?.lowercase(Locale.ROOT))
 
         val synopsis = selectFirst("main h2:contains(Sinopsis) + div")
         description = (synopsis?.selectFirst("[data-syn-full]") ?: synopsis)

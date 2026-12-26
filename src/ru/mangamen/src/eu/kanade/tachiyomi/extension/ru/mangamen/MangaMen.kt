@@ -197,15 +197,10 @@ abstract class MangaMen : KeiSource() {
         val synopsis = document.selectFirst(".info-desc__content")?.wholeText()?.trim()
         val altTitle = document.selectFirst("h4[itemprop=alternativeHeadline]")?.text()
 
-        description = buildString {
-            if (!synopsis.isNullOrBlank()) append(synopsis)
-            rows["Статус перевода"]?.takeIf(String::isNotEmpty)?.let {
-                if (isNotEmpty()) append("\n\n")
-                append("Статус перевода: $it")
-            }
-        }
+        description = synopsis
         altTitles = listOfNotNull(altTitle)
         extraInfo = listOf(
+            SManga.ExtraInfo("Статус перевода", rows["Статус перевода"]),
             SManga.ExtraInfo("Издатель", rows["Издатель"]),
             SManga.ExtraInfo("Дата релиза", rows["Дата релиза"]),
             SManga.ExtraInfo("Формат", rows["Формат выпуска"]),
@@ -234,7 +229,7 @@ abstract class MangaMen : KeiSource() {
             val volumeString = item.attr("data-volume").ifBlank { "1" }
             val numberString = item.attr("data-number")
             name = link.text().ifEmpty { "Том $volumeString. Глава $numberString" }
-            volume = volumeString.toIntOrNull()
+            volume = item.attr("data-volume").toIntOrNull()
             number = numberString.toDoubleOrNull() ?: Double.NaN
             dateUpload = item.selectFirst(".chapter-item__date")?.text().parseChapterDate()
             scanlators = listOfNotNull(

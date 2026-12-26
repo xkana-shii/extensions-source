@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.extension.en.pornhwa18
 
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -35,12 +36,7 @@ class SeriesDto(
         author = tax.filter { it.type == "author" }.joinToString { it.name }.ifEmpty { null }
         artist = tax.filter { it.type == "artist" }.joinToString { it.name }.ifEmpty { null }
         genres = (listOfNotNull(type) + tax.filter { it.type == "genre" }.map { it.name })
-        originalLanguage = when (type?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
         description = synopsis
         altTitles = listOfNotNull(alter)
         status = when (this@SeriesDto.status) {

@@ -20,6 +20,7 @@ import keiyoushi.source.model.SManga
 import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.MarkdownDescription
 import keiyoushi.utils.asJsoup
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.getPreferencesLazy
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.textOrNull
@@ -121,12 +122,7 @@ abstract class DoroToons :
         genres = (listOfNotNull(document.fact("Type")) + main.select(".genres a.tag").map { it.text() })
             .distinct()
         status = parseStatus(document.fact("Status"))
-        originalLanguage = when (document.fact("Type")?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(document.fact("Type"))
         val score = main.selectFirst(".sp-stat-score b")?.text()?.removePrefix("★")?.trim()?.toDoubleOrNull()
         val votes = main.selectFirst(".sp-stat-score span")?.text()?.substringBefore(' ')?.replace(",", "")?.toIntOrNull()
         description = MarkdownDescription.Builder()

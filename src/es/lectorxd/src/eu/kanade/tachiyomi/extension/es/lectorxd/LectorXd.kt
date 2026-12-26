@@ -431,7 +431,7 @@ abstract class LectorXd : KeiSource() {
             this.title = title
             this.url = original.url
             thumbnailUrl = cover?.imageUrl() ?: original.thumbnailUrl
-            this.description = synopsis.ifBlank { original.description }
+            this.description = synopsis.ifBlank { null }
             altTitles = listOf(alternativeTitles)
             rating = communityRating.toDoubleOrNull()?.takeIf { it in 0.0..5.0 }?.let { SManga.Rating.of(it, max = 5) }
             genres = parseGenres(document).ifEmpty { original.genres }

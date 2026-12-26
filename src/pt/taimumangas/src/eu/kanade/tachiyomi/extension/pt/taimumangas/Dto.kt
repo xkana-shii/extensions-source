@@ -4,6 +4,7 @@ import keiyoushi.source.model.MangasPage
 import keiyoushi.source.model.Page
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
+import keiyoushi.utils.comicTypeLanguage
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -129,12 +130,7 @@ internal fun SeriesDetail.toSManga(): SManga = SManga.create().apply {
     author = authors.takeIf(List<NameId>::isNotEmpty)?.joinToString { it.name }
     artist = artists.takeIf(List<NameId>::isNotEmpty)?.joinToString { it.name }
     genres = this@toSManga.genres.takeIf(List<Genre>::isNotEmpty)?.map { it.name }.orEmpty()
-    originalLanguage = when (type?.lowercase()) {
-        "manga" -> "ja"
-        "manhwa" -> "ko"
-        "manhua" -> "zh"
-        else -> null
-    }
+    originalLanguage = comicTypeLanguage(type)
     description = buildString {
         synopsis?.takeIf(String::isNotBlank)?.let { append(it) }
         type?.takeIf(String::isNotBlank)?.let {

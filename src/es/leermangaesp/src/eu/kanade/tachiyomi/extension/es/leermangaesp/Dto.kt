@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.extension.es.leermangaesp
 
 import keiyoushi.source.model.SManga
+import keiyoushi.utils.comicTypeLanguage
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -26,11 +27,6 @@ class MangaDto(
         title = titulo,
         thumbnailUrl = portada?.let { "$imageBaseUrl/$it" },
         genres = listOfNotNull(tipo, demografia) + generos.orEmpty(),
-        originalLanguage = when (tipo?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        },
+        originalLanguage = comicTypeLanguage(tipo),
     )
 }

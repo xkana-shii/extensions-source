@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.multisrc.mangak
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -114,12 +115,7 @@ class InitialMangaDto(
                 addAll(tags.orEmpty().map { it.name })
             }
         }.distinctBy { it.lowercase() },
-        originalLanguage = when (type?.name?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        },
+        originalLanguage = comicTypeLanguage(type?.name),
         status = when (status?.lowercase()) {
             "ongoing" -> SManga.Status.ONGOING
             "completed" -> SManga.Status.COMPLETED

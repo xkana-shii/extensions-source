@@ -13,6 +13,7 @@ import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.source.model.getUrlWithoutDomain
 import keiyoushi.utils.MarkdownDescription
 import keiyoushi.utils.asJsoup
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.toJsonElement
 import keiyoushi.utils.tryParseDate
@@ -143,12 +144,7 @@ abstract class Submanhwa : KeiSource() {
             author = meta?.select("dt:contains(Autor(es)) + dd a")?.joinToString { it.text() },
             artist = meta?.select("dt:contains(Artist(s)) + dd a")?.joinToString { it.text() },
             genres = info?.select(".sr-badge.type, .sr-cat, .sr-tag")?.map { it.text() }.orEmpty(),
-            originalLanguage = when (info?.selectFirst(".sr-badge.type")?.text()?.lowercase()) {
-                "manga" -> "ja"
-                "manhwa" -> "ko"
-                "manhua" -> "zh"
-                else -> null
-            },
+            originalLanguage = comicTypeLanguage(info?.selectFirst(".sr-badge.type")?.text()),
             contentRating = info?.selectFirst(".sr-badge.type")?.text()?.let {
                 when {
                     "🔞" in it -> SManga.ContentRating.Adults

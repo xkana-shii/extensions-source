@@ -121,14 +121,17 @@ class Rows(
             return sellingBuyPrice > 0
         }
 
-    fun toSChapter(): SChapter = SChapter.create().apply {
-        val chapterName = if (seriesName != null) this@Rows.name.replace(seriesName, "").trim() else this@Rows.name
-        url = id
-        name = chapterName
-        contentAccess = if (isLocked) SChapter.ContentAccess.Locked else SChapter.ContentAccess.Open
-        // The site counts volumes from zero.
-        volume = this@Rows.volume + 1
-        dateUpload = dateFormat.tryParseDate(permitStart, JST)
+    fun toSChapter(isBundled: Boolean): SChapter {
+        // The site counts from zero, and a periodic title's rows are episodes rather than volumes.
+        val position = volume + 1
+        return SChapter(
+            url = id,
+            name = if (seriesName != null) name.replace(seriesName, "").trim() else name,
+            volume = position.takeIf { isBundled },
+            number = if (isBundled) Double.NaN else position.toDouble(),
+            dateUpload = dateFormat.tryParseDate(permitStart, JST),
+            contentAccess = if (isLocked) SChapter.ContentAccess.Locked else SChapter.ContentAccess.Open,
+        )
     }
 }
 

@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.extension.uk.faust
 
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
+import keiyoushi.utils.comicTypeLanguage
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -107,12 +108,7 @@ class SMangaDto(
             this@SMangaDto.genres?.map { it.name }?.let { addAll(it) }
             tags?.map { it.name }?.let { addAll(it) }
         }
-        originalLanguage = when (mangaType?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(mangaType)
         status = when (translationStatus) {
             "Inactive" -> SManga.Status.CANCELLED
             "Translated" -> SManga.Status.COMPLETED

@@ -28,6 +28,7 @@ import keiyoushi.source.model.SManga
 import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.MarkdownDescription
 import keiyoushi.utils.asJsoup
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.getPreferencesLazy
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.toJsonRequestBody
@@ -192,12 +193,7 @@ abstract class Manhuarm :
             addAll(select(".tags-content a").eachText())
             type?.let(::add)
         }.distinctBy(String::lowercase)
-        originalLanguage = when (type?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
         description = MarkdownDescription.Builder()
             .description(selectFirst(".summary__content"))
             .build()

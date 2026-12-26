@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.multisrc.iken
 
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.toMarkdown
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -90,12 +91,7 @@ class Manga(
         description = getDescription(postContent)
         altTitles = listOfNotNull(alternativeTitles)
         genres = getGenres()
-        originalLanguage = when (seriesType) {
-            "MANGA" -> "ja"
-            "MANHWA" -> "ko"
-            "MANHUA" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(seriesType)
         status = getStatus()
         memo = buildJsonObject {
             put("id", id)

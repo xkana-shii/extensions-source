@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.multisrc.duckscans
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -51,12 +52,7 @@ class SeriesDto(
         author = this@SeriesDto.author.toPerson()
         artist = this@SeriesDto.artist.toPerson()
         genres = (listOfNotNull(type) + this@SeriesDto.genre).distinct()
-        originalLanguage = when (type?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
         status = when (this@SeriesDto.status?.lowercase()) {
             "devam ediyor", "güncel", "ongoing" -> SManga.Status.ONGOING
             "tamamlandı" -> SManga.Status.COMPLETED

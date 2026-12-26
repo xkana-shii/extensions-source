@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.extension.tr.sleptmanga
 import keiyoushi.source.model.Page
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.Serializable
 import kotlin.time.Instant
@@ -30,12 +31,7 @@ class SeriesDto(
             else -> SManga.Status.UNKNOWN
         }
         genres = this@SeriesDto.genres
-        originalLanguage = when (manga.url.substringAfter('/').substringBefore('/')) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(manga.url.substringAfter('/').substringBefore('/'))
         author = owner?.username
         initialized = true
     }

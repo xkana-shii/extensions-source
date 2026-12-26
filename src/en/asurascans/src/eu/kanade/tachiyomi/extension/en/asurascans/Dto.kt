@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.extension.en.asurascans
 
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.toMarkdown
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -71,12 +72,7 @@ class MangaDetailsDto(
             type?.replaceFirstChar { it.uppercase() }?.let { add(it) }
             this@MangaDetailsDto.genres?.map { it.name }?.let { addAll(it) }
         }
-        originalLanguage = when (type?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
         status = parseStatus()
         initialized = true
     }

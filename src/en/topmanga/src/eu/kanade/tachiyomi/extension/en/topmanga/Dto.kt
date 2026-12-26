@@ -5,6 +5,7 @@ import keiyoushi.source.model.Page
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.comicTypeLanguage
 import kotlinx.serialization.Serializable
 import java.time.Instant
 import java.time.ZoneOffset
@@ -84,12 +85,7 @@ class SeriesDto(
         thumbnailUrl = cover
         author = authors.joinToString().ifEmpty { null }
         genres = (listOfNotNull(type?.replaceFirstChar { it.uppercase() }) + this@SeriesDto.genres.map { it.toGenreName() })
-        originalLanguage = when (type?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
         status = when (this@SeriesDto.status.lowercase()) {
             "ongoing" -> SManga.Status.ONGOING
             "completed" -> SManga.Status.COMPLETED

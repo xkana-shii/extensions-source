@@ -13,8 +13,13 @@ keiyoushi {
     source {
         lang = "id"
         baseUrl {
-            custom("https://v1.ikiru.wtf")
+            custom("https://v1.ikiru.ws")
         }
         versionId = 2
+    }
+
+    deeplink {
+        path("/series/..*")
+        path("/manga/..*")
     }
 }

@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.extension.pt.onereader
 
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParse
 import keiyoushi.utils.tryParseDateTime
 import kotlinx.serialization.Serializable
@@ -65,12 +66,7 @@ internal class WorkDto(
         author = this@WorkDto.author?.takeIf(String::isNotBlank)
         artist = this@WorkDto.artist?.takeIf(String::isNotBlank)
         genres = (listOfNotNull(format) + this@WorkDto.genres.orEmpty()).distinct()
-        originalLanguage = when (format?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(format)
         status = this@WorkDto.status.toStatus()
         description = synopsis
         altTitles = listOfNotNull(originalName, englishTitle, nativeTitle)

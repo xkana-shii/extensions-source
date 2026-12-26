@@ -12,6 +12,7 @@ import keiyoushi.source.model.SManga
 import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.MarkdownDescription
 import keiyoushi.utils.asJsoup
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.firstInstanceOrNull
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.textOrNull
@@ -107,12 +108,7 @@ abstract class PandaToons : KeiSource() {
         author = detail.people("작가")
         artist = detail.people("그림")
         genres = detail.select(".genre-tags .tag").map { it.text() }
-        originalLanguage = when (detail.fact("유형")?.text()?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(detail.fact("유형")?.text())
         status = when (detail.fact("상태")?.text()) {
             "연재중" -> SManga.Status.ONGOING
             "완결" -> SManga.Status.COMPLETED

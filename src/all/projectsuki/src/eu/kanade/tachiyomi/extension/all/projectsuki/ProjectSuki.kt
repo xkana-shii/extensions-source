@@ -26,9 +26,6 @@ import okhttp3.OkHttpClient
 import org.jsoup.nodes.Document
 import java.net.URI
 import java.util.Locale
-import kotlin.math.floor
-import kotlin.math.log10
-import kotlin.math.pow
 import kotlin.time.Duration.Companion.seconds
 
 @Suppress("unused")
@@ -376,12 +373,7 @@ abstract class ProjectSuki :
                     dateUpload = bookChapter.chapterDateAdded
                     scanlators = listOf("""${bookChapter.chapterGroup} | ${bookChapter.chapterLanguage.replaceFirstChar(Char::uppercaseChar)}""")
                     number = bookChapter.chapterNumber!!.let { (main, sub) ->
-                        if (sub == 0u) return@let main.toDouble()
-
-                        val subD = sub.toDouble()
-                        val digits: Double = 1.0 + floor(log10(subD))
-                        val fractional: Double = subD / 10.0.pow(digits)
-                        main.toDouble() + fractional
+                        if (sub == 0u) main.toDouble() else "$main.$sub".toDouble()
                     }
                 }
             }

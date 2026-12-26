@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.extension.en.desirescans
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.Serializable
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -57,12 +58,7 @@ class SeriesDetailsDto(
         title = this@SeriesDetailsDto.title
         thumbnailUrl = coverImage?.let { baseUrl.toHttpUrl().resolve(it)?.toString() }
         genres = this@SeriesDetailsDto.genres.map { it.name }
-        originalLanguage = when (type?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(type)
         description = MarkdownDescription.Builder()
             .description(this@SeriesDetailsDto.description)
             .build()

@@ -4,6 +4,7 @@ import keiyoushi.source.model.MangasPage
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.SerialName
@@ -86,12 +87,7 @@ class SeriesDetailDto(
             if (primaryGenre != null) add(primaryGenre)
             addAll(genres.map { it.name })
         }.distinct(),
-        originalLanguage = when (comicSubtype?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        },
+        originalLanguage = comicTypeLanguage(comicSubtype),
         status = comicStatus.parseStatus(),
     )
 }

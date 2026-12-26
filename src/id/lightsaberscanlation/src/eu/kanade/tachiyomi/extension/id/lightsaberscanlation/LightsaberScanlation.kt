@@ -10,6 +10,7 @@ import keiyoushi.network.Fetch
 import keiyoushi.network.get
 import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.comicTypeLanguage
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.toMarkdown
 import okhttp3.HttpUrl
@@ -44,12 +45,7 @@ abstract class LightsaberScanlation : ZeistManga() {
     override fun mangaDetailsParse(document: Document): SManga = super.mangaDetailsParse(document).apply {
         val types = document.select(".y6x11p:contains(Type) a").map { it.text() }
         genres = (types + genres).filter { it.isNotEmpty() }.distinct()
-        originalLanguage = when (types.firstOrNull()?.lowercase()) {
-            "manga" -> "ja"
-            "manhwa" -> "ko"
-            "manhua" -> "zh"
-            else -> null
-        }
+        originalLanguage = comicTypeLanguage(types.firstOrNull())
 
         val header = document.selectFirst("header > p")?.textNodes().orEmpty()
             .flatMap { it.wholeText.lines() }
