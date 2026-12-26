@@ -49,6 +49,13 @@ For a typical "add/fix a source" task, only change files under `src/` (individua
 `common/`, `gradle/`, and other build-logic/infrastructure files alone unless you were explicitly
 asked to change them - that's a different, higher-risk category of work.
 
+## Fork customizations
+
+This fork keeps a list of the extensions it customizes under
+[Customized extensions](README.md#customized-extensions) in the README. Whenever you customize an extension, or a
+change removes a customization, update that list in the same change. Extensions that only received upstream changes
+(including pull requests merged ahead of upstream) don't belong there.
+
 ## Before committing / opening a PR
 
 Run release lint on every Android module you touched:

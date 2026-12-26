@@ -361,6 +361,20 @@ abstract class MyReadingManga :
             "es" to "spanish",
             "tr" to "turkish",
             "vi" to "vietnamese",
+            // KNS
+            "zh-hant" to "traditional-chinese",
+            "hr" to "croatian",
+            "fil" to "filipino",
+            "fr" to "french",
+            "hu" to "hungarian",
+            "lt" to "lithuanian",
+            "fa" to "persian",
+            "pl" to "polish",
+            "pt" to "portuguese",
+            "sk" to "slovak",
+            "sv" to "swedish",
+            "th" to "thai",
+            // KNS
         )
         private val THUMBNAIL_SIZE_REGEX = Regex("""-\d+x\d+(?=\.\w+$)""")
         private val EXTENSION_REGEX = Regex("""\.(jpg|png|jpeg|webp)""")

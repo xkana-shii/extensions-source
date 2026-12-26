@@ -681,7 +681,7 @@ class MangaDex(
                 .apply()
             true
         }
-        screen.addSwitch(INCLUDE_UNAVAILABLE_PREF, "include_unavailable")
+        screen.addSwitch(INCLUDE_UNAVAILABLE_PREF, "include_unavailable", default = true) // KNS
         screen.addList(
             CONTENT_RATING_PREF,
             "standard_content_rating",
@@ -711,11 +711,11 @@ class MangaDex(
         summary = "%s"
     }.also(::addPreference)
 
-    private fun PreferenceScreen.addSwitch(pref: String, name: String) = SwitchPreferenceCompat(context).apply {
+    private fun PreferenceScreen.addSwitch(pref: String, name: String, default: Boolean = false) = SwitchPreferenceCompat(context).apply {
         key = "${pref}_$dexLang"
         title = intl[name]
         summary = intl["${name}_summary"]
-        setDefaultValue(false)
+        setDefaultValue(default)
     }.also(::addPreference)
 
     private fun PreferenceScreen.addUuidList(pref: String, name: String) = EditTextPreference(context).apply {
@@ -812,7 +812,7 @@ class MangaDex(
         get() = getString("${TITLE_PREF}_$dexLang", TITLE_PREF_DEFAULT)!!
 
     private val SharedPreferences.includeUnavailable
-        get() = getBoolean("${INCLUDE_UNAVAILABLE_PREF}_$dexLang", false)
+        get() = getBoolean("${INCLUDE_UNAVAILABLE_PREF}_$dexLang", true) // KNS
 
     /**
      * Alt titles and the final chapter are always in the description now. TachiyomiSY and Komikku

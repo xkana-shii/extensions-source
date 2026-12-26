@@ -10,6 +10,22 @@
 
 This repository contains extension catalogues compatible with Komikku, Mihon, Tachiyomi, and their forks.
 
+## Customized extensions
+
+| Extension | What differs from upstream |
+|-----------|----------------------------|
+| Coven Scans (pt-BR) | Icon |
+| Cubari | GitHub repository support, private gateway images |
+| DLsite | Automatic login, "My library" shown by default |
+| Kagane | Restored after upstream removed it |
+| Kemono, Coomer, Pawchive, Kemono Cafe | Automatic login for favorites |
+| Lezhin (en, ko) | Fork's own version |
+| MangaDex | Unavailable chapters included by default |
+| Mangago | Raw chapter toggle, custom title cleanup, custom user agent |
+| MyReadingManga | Login, more languages |
+| Patreon | Only in this fork |
+| Yaoi Manga Online | More non-manga categories hidden, artist filled in |
+
 ## How to add the repo
 
 * **One-Click Install:** Use the "Install to app" badge above.
