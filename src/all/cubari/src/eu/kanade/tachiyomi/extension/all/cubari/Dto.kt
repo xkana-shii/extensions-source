@@ -1,24 +1,28 @@
-
 package eu.kanade.tachiyomi.extension.all.cubari
 
+import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
+import keiyoushi.utils.MarkdownDescription
 import keiyoushi.utils.string
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
+import kotlin.time.Duration.Companion.seconds
 
 @Serializable
 class HistoryEntryDto(
     private val title: String,
     private val url: String,
     val pinned: Boolean,
-    private val artist: String? = null,
-    private val author: String? = null,
-    private val description: String? = null,
-    private val coverUrl: String? = null,
-    private val cover: String? = null,
+    private val artist: String?,
+    private val author: String?,
+    private val description: String?,
+    private val coverUrl: String?,
+    private val cover: String?,
 ) {
     fun matches(query: String) = title.contains(query, true)
 
@@ -28,24 +32,47 @@ class HistoryEntryDto(
 @Serializable
 class SeriesDto(
     private val title: String,
-    private val artist: String? = null,
-    private val author: String? = null,
-    private val description: String? = null,
-    private val coverUrl: String? = null,
-    private val cover: String? = null,
+    private val artist: String?,
+    private val author: String?,
+    private val description: String?,
+    private val coverUrl: String?,
+    private val cover: String?,
     val groups: Map<String, String>,
     val chapters: Map<String, ChapterDto>,
 ) {
     fun toSManga(url: String) = createManga(title, artist, author, description, coverUrl ?: cover, url)
+
+    fun toSChapters(mangaUrl: String): List<SChapter> = chapters.entries
+        .sortedByDescending { it.key.toDoubleOrNull() }
+        .flatMap { (number, chapter) -> chapter.toSChapters(number, groups, mangaUrl) }
 }
 
 @Serializable
 class ChapterDto(
-    val volume: JsonPrimitive,
-    val title: String?,
+    private val volume: JsonPrimitive,
+    private val title: String?,
     val groups: Map<String, JsonElement>,
-    @SerialName("release_date") val releaseDate: Map<String, JsonPrimitive>? = null,
-)
+    @SerialName("release_date") private val releaseDate: Map<String, JsonPrimitive>?,
+) {
+    fun toSChapters(number: String, groupNames: Map<String, String>, mangaUrl: String): List<SChapter> {
+        val volumeText = volume.content.removePrefix("Volume ").takeIf { it !in UNSPECIFIED_VOLUMES }
+
+        return groups.map { (group, pages) ->
+            SChapter(
+                url = if (pages is JsonArray) "$mangaUrl/$number/$group" else pages.pageSrc(),
+                name = buildString {
+                    if (volumeText != null) append("Vol.$volumeText ")
+                    append("Ch.$number")
+                    if (!title.isNullOrBlank()) append(" - $title")
+                },
+                volume = volumeText?.toIntOrNull(),
+                number = number.toDoubleOrNull() ?: Double.NaN,
+                scanlators = listOfNotNull(groupNames[group]?.ifEmpty { null }),
+                dateUpload = releaseDate?.get(group)?.doubleOrNull?.seconds?.inWholeMilliseconds ?: 0L,
+            )
+        }
+    }
+}
 
 fun JsonElement.pageSrc(): String = if (this is JsonObject) {
     this["src"]!!.string
@@ -87,36 +114,48 @@ private fun createManga(
     description: String?,
     cover: String?,
     url: String,
-) = SManga.create().apply {
-    this.title = title
-    this.artist = artist ?: Cubari.ARTIST_FALLBACK
-    this.author = author ?: Cubari.AUTHOR_FALLBACK
+): SManga {
+    val text = description.orEmpty()
 
-    // KNS
-    this.description = description?.substringBefore("Status: ")?.trim() ?: Cubari.DESCRIPTION_FALLBACK
-
-    genres = description
-        ?.takeIf { "Tags: " in it }
-        ?.substringAfter("Tags: ")
-        ?.split(",")
-        ?.map { it.trim() }
-        ?.filter { it.isNotEmpty() }
-        .orEmpty()
-
-    status = when {
-        description?.contains("Status: Completed", ignoreCase = true) == true -> SManga.Status.COMPLETED
-        description?.contains("Status: Ongoing", ignoreCase = true) == true -> SManga.Status.ONGOING
-        description?.contains("Status: Licensed", ignoreCase = true) == true -> SManga.Status.LICENSED
-        description?.contains("Status: Publishing Finished", ignoreCase = true) == true -> SManga.Status.PUBLISHING_FINISHED
-        description?.contains("Status: Cancelled", ignoreCase = true) == true -> SManga.Status.CANCELLED
-        description?.contains("Status: On Hiatus", ignoreCase = true) == true -> SManga.Status.ON_HIATUS
-        else -> SManga.Status.UNKNOWN
-    }
-    // KNS
-
-    this.url = url
-    thumbnailUrl = cover
+    return SManga(
+        url = url,
+        title = title,
+        thumbnailUrl = cover,
+        artist = artist ?: Cubari.ARTIST_FALLBACK, // KNS
+        author = author ?: Cubari.AUTHOR_FALLBACK, // KNS
+        status = parseStatus(text),
+        description = MarkdownDescription.Builder()
+            .markdown(text.substringBefore(TAGS_LABEL).replace(STATUS_LINE, "").trim().ifEmpty { Cubari.DESCRIPTION_FALLBACK }) // KNS
+            .build(),
+        genres = parseTags(text),
+    )
 }
 
-// Status line some gists write next to the "Tags: " one
-private val STATUS_REGEX = Regex("""^Status: *(.+)$\R*""", RegexOption.MULTILINE)
+private fun parseStatus(description: String): SManga.Status {
+    val status = STATUS_LINE.find(description)?.destructured?.let { (value) -> value.trim().lowercase() }
+    return when (status) {
+        "ongoing" -> SManga.Status.ONGOING
+        "completed" -> SManga.Status.COMPLETED
+        "cancelled" -> SManga.Status.CANCELLED
+        // KNS
+        "licensed" -> SManga.Status.LICENSED
+        "publishing finished" -> SManga.Status.PUBLISHING_FINISHED
+        "on hiatus" -> SManga.Status.ON_HIATUS
+        // KNS
+        else -> SManga.Status.UNKNOWN
+    }
+}
+
+private fun parseTags(description: String): List<String> = description
+    .substringAfter(TAGS_LABEL, "")
+    .substringBefore('\n')
+    .split(",")
+    .map { it.trim() }
+    .filter { it.isNotEmpty() }
+
+private const val TAGS_LABEL = "Tags: "
+
+// Some gists write one next to the tags
+private val STATUS_LINE = Regex("""^Status: *(.+)$\R*""", RegexOption.MULTILINE)
+
+private val UNSPECIFIED_VOLUMES = setOf("Uncategorized", "NA", "null", "")
