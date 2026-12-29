@@ -48,6 +48,7 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.io.encoding.Base64
+import eu.kanade.tachiyomi.source.model.SManga as LibSManga
 
 @Source
 abstract class Mangago :
@@ -163,7 +164,8 @@ abstract class Mangago :
         val document = client.get(getMangaUrl(manga), Fetch.DOCUMENT).asJsoup()
         val details = parseMangaDetails(document)
         if (details.description.isNullOrBlank() && !manga.description.isNullOrBlank()) {
-            details.description = manga.description
+            // KNS: an older description may still carry the alternative titles list
+            details.description = manga.description?.replace(ALT_TITLES_SECTION_REGEX, "")?.trim()
         }
         return SMangaUpdate(details, parseChapterList(document))
     }
@@ -218,7 +220,8 @@ abstract class Mangago :
                 .build()
             this.rating = SManga.Rating.of(rating, max = 10, votes = votes)
             extraInfo = listOf(SManga.ExtraInfo("Released", released))
-            altTitles = altNames
+            // KNS: apps without tachiyomix 1.7 would get these appended to the description
+            if (appHasAltTitles) altTitles = altNames
         }
     }
 
@@ -501,6 +504,9 @@ private val MALFORMED_ENTITY_REGEX = Regex("""&(\d{2,7});""")
 private const val REMOVE_TITLE_VERSION_PREF = "REMOVE_TITLE_VERSION"
 private const val PREF_SCANLATOR_BLACKLIST = "pref_scanlator_blacklist"
 
+// KNS
+private val appHasAltTitles = runCatching { LibSManga::class.java.getMethod("getAltTitles") }.isSuccess
+private val ALT_TITLES_SECTION_REGEX = Regex("""\*\*Alternative Names:\*\*(\n- .*)+""")
 private val RELEASED_REGEX = Regex("""(\d{4}) released""")
 private val DATE_FORMAT = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH)
 private val IMG_SRCS_REGEX = Regex("""var imgsrcs\s*=\s*['"]([a-zA-Z0-9+=/]+)['"]""")
