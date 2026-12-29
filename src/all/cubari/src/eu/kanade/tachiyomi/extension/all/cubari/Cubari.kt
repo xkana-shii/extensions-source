@@ -2,7 +2,6 @@ package eu.kanade.tachiyomi.extension.all.cubari
 
 import android.os.Build
 import android.text.InputType
-import android.util.Base64
 import androidx.preference.EditTextPreference
 import androidx.preference.PreferenceScreen
 import androidx.preference.SwitchPreferenceCompat
@@ -28,6 +27,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import java.io.IOException
+import kotlin.io.encoding.Base64
 import kotlin.time.Duration.Companion.seconds
 
 @Source
@@ -135,10 +135,7 @@ abstract class Cubari :
 
         if (!isGithubHost(host)) return url
 
-        val encodedUrl = Base64.encodeToString(
-            url.toByteArray(),
-            Base64.URL_SAFE or Base64.NO_WRAP,
-        )
+        val encodedUrl = Base64.UrlSafe.encode(url.encodeToByteArray())
 
         return "$CUBARI_PROXY_PREFIX$encodedUrl"
     }
@@ -395,10 +392,7 @@ abstract class Cubari :
                     ?: path.substringAfterLast("/")
                         .removeSuffix(".json")
 
-                val gistBase64 = Base64.encodeToString(
-                    "raw/$repo/$branch/$path".toByteArray(),
-                    Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP,
-                )
+                val gistBase64 = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT).encode("raw/$repo/$branch/$path".encodeToByteArray())
 
                 SManga.create().apply {
                     title = displayTitle
@@ -504,10 +498,7 @@ abstract class Cubari :
 
     private fun gistSlug(url: HttpUrl): String {
         val location = url.host.substringBefore(".")
-        return Base64.encodeToString(
-            "$location${url.encodedPath}".encodeToByteArray(),
-            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
-        )
+        return Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT).encode("$location${url.encodedPath}".encodeToByteArray())
     }
 
     companion object {
