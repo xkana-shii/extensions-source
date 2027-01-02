@@ -1,91 +1,93 @@
 package eu.kanade.tachiyomi.extension.en.batcave
 
-import keiyoushi.utils.readIntBigEndian
-import keiyoushi.utils.sha256
+import keiyoushi.source.model.SChapter
+import keiyoushi.source.model.SManga
+import keiyoushi.utils.tryParseDate
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlin.random.Random
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @Serializable
-class XFilters(
-    @SerialName("filter_items") val filterItems: XFilterItems,
+class FilterResponse(
+    @SerialName("filter_items") val filters: FilterData,
 )
 
 @Serializable
-class XFilterItems(
-    @SerialName("p") val publisher: XFilterItem,
-    @SerialName("g") val genre: XFilterItem,
-    @SerialName("adult") val ageRating: XFilterItem,
+class FilterData(
+    @SerialName("p") val publishers: FilterValues,
+    @SerialName("g") val genres: FilterValues,
+    @SerialName("adult") val ageRatings: FilterValues,
 )
 
 @Serializable
-class XFilterItem(
-    val values: List<FilterValue>,
+class FilterValues(
+    val values: List<FilterItem>,
 )
 
 @Serializable
-class FilterValue(
+class FilterItem(
     val id: Int,
-    val value: String,
+    @SerialName("value") val name: String,
 )
 
 @Serializable
-class Chapters(
-    @SerialName("news_id") val comicId: Int,
-    val chapters: List<Chapter>,
-    val xhash: String = "",
-)
-
-@Serializable
-class Chapter(
-    val id: Int,
-    @SerialName("posi") val number: Double,
-    val title: String,
-    val date: String,
-)
-
-@Serializable
-class ReaderData(
+class ChapterList(
     @SerialName("news_id") private val comicId: Int,
-    @SerialName("chapter_id") private val chapterId: Int,
-    @SerialName("rk") private val token: String,
-    @SerialName("rp") private val mode: String,
-    @SerialName("rv") private val difficulty: Int,
+    private val chapters: List<Chapter>,
 ) {
-    fun solve(): PagesRequest {
-        val nonce = Random.nextBytes(8).toHexString()
-        val solution = generateSequence(0) { it + 1 }.first {
-            "$token|$nonce|$mode|$it".sha256().readIntBigEndian(0).countLeadingZeroBits() >= difficulty
-        }
-        return PagesRequest(comicId, chapterId, token, nonce, solution.toString(), mode, hydrate = 1)
-    }
+    fun toSChapters() = chapters.map { it.toSChapter(comicId) }
 }
 
 @Serializable
-class PagesRequest(
-    @SerialName("news_id") private val comicId: Int,
-    @SerialName("chapter_id") private val chapterId: Int,
-    @SerialName("rk") private val token: String,
-    @SerialName("rn") private val nonce: String,
-    @SerialName("rs") private val solution: String,
-    @SerialName("rp") private val mode: String,
-    private val hydrate: Int,
+class Chapter(
+    private val id: Int,
+    private val title: String,
+    private val date: String,
+) {
+    fun toSChapter(comicId: Int) = SChapter(
+        url = "/reader/$comicId/$id",
+        name = title,
+        number = ISSUE_NUMBER.find(title)?.groupValues?.get(1)?.toDouble(),
+        dateUpload = DATE_FORMAT.tryParseDate(date),
+    )
+}
+
+@Serializable
+class RenderedPage(
+    val url: String,
+    val status: Int,
+    val html: String,
 )
 
 @Serializable
-class PagesResponse(
-    val data: PagesData,
-)
-
-@Serializable
-class PagesData(
+class ReaderPages(
     val images: List<String>,
-    val pages: Int,
+    val placeholders: Boolean,
 )
+
+@Serializable
+class StructuredData(
+    @SerialName("@graph") private val items: List<Item>,
+) {
+    val genres get() = items.flatMap { it.genre }
+
+    @Serializable
+    class Item(
+        val genre: List<String> = emptyList(),
+    )
+}
 
 @Serializable
 class RelatedComic(
-    val name: String,
-    val url: String,
-    val thumbnail: String?,
-)
+    private val url: String,
+    private val title: String,
+    private val thumbnail: String?,
+) {
+    fun toSManga() = SManga(url = url, title = title, thumbnailUrl = thumbnail)
+}
+
+private val ISSUE_NUMBER = Regex("""#(\d+(?:\.\d+)?)""")
+
+private val DATE_FORMAT = DateTimeFormatter.ofPattern("d.M.yyyy", Locale.ROOT).withZone(ZoneId.of("Europe/Moscow"))

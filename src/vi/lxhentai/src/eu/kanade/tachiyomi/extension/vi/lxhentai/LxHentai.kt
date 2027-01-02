@@ -17,13 +17,13 @@ import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.MarkdownDescription
 import keiyoushi.utils.asJsoup
 import keiyoushi.utils.comicTypeLanguage
-import keiyoushi.utils.decodeHex
 import keiyoushi.utils.firstInstanceOrNull
 import keiyoushi.utils.getObjectOrNull
 import keiyoushi.utils.getStringOrNull
 import keiyoushi.utils.getTurnstileToken
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.parseCount
+import keiyoushi.utils.runWebView
 import keiyoushi.utils.toJsonElement
 import keiyoushi.utils.toJsonRequestBody
 import kotlinx.coroutines.CancellationException
@@ -43,7 +43,7 @@ import org.jsoup.parser.Parser
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.io.encoding.Base64
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 @Source
@@ -290,23 +290,21 @@ abstract class LxHentai : KeiSource() {
         var lastError: Exception? = null
         repeat(2) {
             try {
-                val chapterHtml = client.get(chapterUrl, Fetch.DOCUMENT).body.string()
-
-                val viewer = extractViewerConfig(chapterHtml)
+                val nativePage = loadChapterWithWebView(chapterUrl)
+                    ?: throw Exception("Không tải được trang chương bằng WebView")
+                val viewer = fromWebViewerDto(nativePage.viewer)
                     ?: throw Exception("Không giải mã được viewer")
-                val component = findViewerComponent(chapterHtml)
+                val component = findViewerComponent(nativePage.html)
                     ?: throw Exception("Không tìm thấy component ảnh")
-                val mfKid = component.serverMemo.getObjectOrNull("data")?.getStringOrNull("manifestKid")
-                    ?: viewer.mfKid
-
-                val csrfToken = csrfTokenRegex.find(chapterHtml)?.groupValues?.get(1).orEmpty()
-                val actionToken = getActionToken(chapterUrl, csrfToken, chapterHtml, viewer, mfKid)
+                val mfKid = component.serverMemo.getObjectOrNull("data")?.getStringOrNull("manifestKid") ?: viewer.mfKid
+                val csrfToken = csrfTokenRegex.find(nativePage.html)?.groupValues?.get(1).orEmpty()
+                val actionToken = getActionToken(chapterUrl, csrfToken, nativePage.html, viewer, mfKid)
                 val imageUrls = fetchImageManifest(chapterUrl, component, csrfToken, actionToken, viewer)
                 if (imageUrls.isEmpty()) return@repeat
 
                 val pageUrl = "$chapterUrl#$actionToken"
 
-                return imageUrls.mapIndexed { index: Int, imageUrl: String ->
+                return imageUrls.mapIndexed { index, imageUrl ->
                     Page(index, url = pageUrl, imageUrl = imageUrl)
                 }
             } catch (e: CancellationException) {
@@ -333,190 +331,117 @@ abstract class LxHentai : KeiSource() {
 
     private fun decodeHtmlEntities(text: String): String = Parser.unescapeEntities(text, false)
 
-    private fun extractViewerConfig(html: String): ViewerConfig? {
-        var candidates = listOf(html)
-        repeat(4) {
-            val next = mutableListOf<String>()
-            for (text in candidates) {
-                parseViewerConfig(text)?.let { return it }
-                next.addAll(decodeHexPayloads(text))
-            }
-            if (next.isEmpty()) return null
-            candidates = next
+    private suspend fun loadChapterWithWebView(chapterUrl: String): NativeChapterPage? {
+        val firstPage = loadChapterPage(chapterUrl) ?: return null
+        if (!firstPage.viewer.m.isNullOrEmpty()) return firstPage
+
+        val siteKey = recaptchaRegex.find(firstPage.html)?.groupValues?.get(1).orEmpty()
+        if (siteKey.isEmpty()) return firstPage
+        val gateToken = try {
+            getTurnstileToken(
+                url = chapterUrl,
+                siteKey = siteKey,
+                action = firstPage.viewer.t,
+                cData = firstPage.viewer.u,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return firstPage
         }
-        return null
+
+        return loadChapterPage(chapterUrl, gateToken) ?: firstPage
     }
 
-    private fun parseViewerConfig(text: String): ViewerConfig? {
-        val assignments = viewerAssignRegex.findAll(text).map { match ->
-            val holder = match.groupValues[1]
-            val property = match.groupValues[2].ifEmpty { match.groupValues[3] }
-            "$holder.$property" to match.groupValues[4]
-        }.toList()
-        if (assignments.none { it.first == "__lxV.m" }) return null
-        val vars = jsStringVarRegex.findAll(text).associate { match ->
-            match.groupValues[1] to jsUnescape(match.groupValues[2].ifEmpty { match.groupValues[3] })
-        }.toMutableMap()
-        var passes = 0
-        while (passes++ < 4) {
-            var changed = false
-            for ((name, expr) in assignments) {
-                val evaluated = evalJsValue(expr, vars) ?: continue
-                if (vars[name] != evaluated) {
-                    vars[name] = evaluated
-                    changed = true
+    private suspend fun loadChapterPage(chapterUrl: String, gateToken: String? = null): NativeChapterPage? = try {
+        val pageOrigin = setOf(baseUrl)
+        runWebView(timeout = 30.seconds) {
+            var viewer: WebViewerDto? = null
+            var html: String? = null
+            var completed = false
+            var gatePosted = false
+
+            fun resolveWhenReady() {
+                if (completed) return
+                val currentViewer = viewer ?: return
+                val currentHtml = html ?: return
+                if (gateToken != null && currentViewer.m.isNullOrEmpty()) return
+                completed = true
+                resolve(NativeChapterPage(currentHtml, currentViewer))
+            }
+
+            webMessageBridge("lxViewerConfig", allowedOriginRules = pageOrigin) { message ->
+                if (!message.trimStart().startsWith('{')) return@webMessageBridge
+                val dto = try {
+                    message.parseAs<WebViewerDto>()
+                } catch (_: Exception) {
+                    return@webMessageBridge
+                }
+                viewer = dto
+                resolveWhenReady()
+            }
+            injectAtDocumentStart(viewerHookScript, pageOrigin)
+            onPageStarted {
+                viewer = null
+                html = null
+            }
+            onPageFinished {
+                evaluateJs("document.documentElement.outerHTML") { value ->
+                    html = value.parseAs<String?>()
+                    if (gateToken != null && !gatePosted) {
+                        gatePosted = true
+                        evaluateJs(gateUnlockScript.replace("__LX_GATE_TOKEN__", JsonPrimitive(gateToken).toString()))
+                    }
+                    resolveWhenReady()
                 }
             }
-            if (!changed) break
+            loadUrl(chapterUrl)
         }
-        fun value(name: String): String? = vars[name] ?: assignRegex(name).find(text)?.groupValues?.get(1)?.let { evalJsValue(it, vars) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
 
+    private fun fromWebViewerDto(dto: WebViewerDto): ViewerConfig? {
+        if (dto.m.isNullOrEmpty()) return null
         return ViewerConfig(
-            key = value("__lxV.m") ?: return null,
-            action = value("__lxV.t"),
-            cData = value("__lxV.u"),
-            mfKid = mfKidRegex.find(text)?.groupValues?.get(1),
+            key = dto.m,
+            action = dto.t,
+            cData = dto.u,
+            mfKid = dto.k?.takeIf { it.isNotEmpty() },
             scheme = XorScheme(
-                a = value("__lxP.a")?.toIntOrNull()?.takeIf { it > 0 } ?: 3,
-                b = value("__lxP.b")?.toIntOrNull()?.takeIf { it >= 0 } ?: 7,
-                c = value("__lxP.c")?.toIntOrNull()?.takeIf { it > 0 } ?: 31,
-                d = value("__lxP.d")?.toIntOrNull()?.takeIf { it >= 0 } ?: 13,
+                a = dto.a?.takeIf { it > 0 } ?: 3,
+                b = dto.b?.takeIf { it >= 0 } ?: 7,
+                c = dto.c?.takeIf { it > 0 } ?: 31,
+                d = dto.d?.takeIf { it >= 0 } ?: 13,
+                f = dto.f?.takeIf { it >= 0 } ?: 0,
             ),
         )
     }
 
-    private fun assignRegex(name: String) = Regex("""\b${Regex.escape(name)}\s*=\s*([^;]+);""")
-
-    private fun evalJsValue(expr: String, vars: Map<String, String>): String? {
-        val raw = expr.trim()
-        parseIntRegex.matchEntire(raw)?.let { match ->
-            return evalJsValue(match.groupValues[1], vars)?.trim()?.toLongOrNull()?.toString()
-        }
-        arrayJoinRegex.matchEntire(raw)?.let { match ->
-            return buildString {
-                for (part in splitJsTopLevel(match.groupValues[1], ',')) {
-                    append(evalJsValue(part, vars) ?: return null)
-                }
-            }
-        }
-        val parts = splitJsTopLevel(raw, '+')
-        if (parts.size > 1) {
-            return buildString {
-                for (part in parts) {
-                    append(evalJsValue(part, vars) ?: return null)
-                }
-            }
-        }
-        val term = raw
-        return doubleQuoteRegex.matchEntire(term)?.groupValues?.get(1)?.let(::jsUnescape)
-            ?: singleQuoteRegex.matchEntire(term)?.groupValues?.get(1)
-            ?: reverseTermRegex.matchEntire(term)?.groupValues?.get(1)?.let { vars[it]?.reversed() }
-            ?: identifierRegex.matchEntire(term)?.value?.let { vars[it] }
-    }
-
-    private fun splitJsTopLevel(expr: String, separator: Char): List<String> {
-        val parts = mutableListOf<String>()
-        var partStart = 0
-        var quote: Char? = null
-        var depth = 0
-        var i = 0
-        while (i < expr.length) {
-            val ch = expr[i]
-            if (quote != null) {
-                if (ch == '\\' && i + 1 < expr.length) {
-                    i += 2
-                    continue
-                }
-                if (ch == quote) quote = null
-            } else {
-                when (ch) {
-                    '"', '\'' -> quote = ch
-                    '(', '[' -> depth++
-                    ')', ']' -> depth--
-                    separator -> if (depth == 0) {
-                        parts += expr.substring(partStart, i)
-                        partStart = i + 1
+    private suspend fun decodeBase64WithWebView(payload: String, key: String, scheme: XorScheme): String? {
+        if (payload.isEmpty() || key.isEmpty()) return null
+        val script = manifestDecryptScript
+            .replace("__LX_PAYLOAD__", JsonPrimitive(payload).toString())
+            .replace("__LX_KEY__", JsonPrimitive(key).toString())
+            .replace("__LX_A__", scheme.a.toString())
+            .replace("__LX_B__", scheme.b.toString())
+            .replace("__LX_C__", scheme.c.toString())
+            .replace("__LX_D__", scheme.d.toString())
+            .replace("__LX_F__", scheme.f.toString())
+        return try {
+            runWebView<String?>(timeout = 15.seconds) {
+                onPageFinished {
+                    evaluateJs(script) { value ->
+                        val decoded = value.parseAs<String?>()
+                        resolve(decoded)
                     }
                 }
+                loadData(baseUrl, """<link rel="icon" href="data:,">""")
             }
-            i++
-        }
-        parts += expr.substring(partStart)
-        return parts
-    }
-
-    private fun jsUnescape(value: String): String = if ('\\' in value) {
-        jsEscapeRegex.replace(value) { match ->
-            when (val escaped = match.groupValues[1]) {
-                "n" -> "\n"
-                "t" -> "\t"
-                "r" -> "\r"
-                else -> escaped
-            }
-        }
-    } else {
-        value
-    }
-
-    private fun decodeHexPayloads(text: String): List<String> {
-        val layers = mutableListOf<String>()
-        var offset = 0
-        while (true) {
-            val start = arrayStartRegex.find(text, offset)?.let { it.range.last + 1 } ?: break
-            val end = text.indexOf(']', start)
-            if (end < 0) break
-            offset = end + 1
-            val hex = extractHex(text, start, end) ?: continue
-            decodeHexPayload(hex)?.let(layers::add)
-        }
-        return layers
-    }
-
-    private fun extractHex(text: String, start: Int, end: Int): String? {
-        // Hex entries are ~50 chars; decoys pack one long blob — bail early.
-        val firstQuote = text.indexOf('"', start)
-        if (firstQuote < 0 || firstQuote >= end) return null
-        val secondQuote = text.indexOf('"', firstQuote + 1)
-        if (secondQuote < 0 || secondQuote >= end) return null
-        if (secondQuote - firstQuote - 1 > 512) return null
-
-        val hex = buildString(end - start) {
-            for (i in start until end) {
-                when (text[i]) {
-                    in '0'..'9', in 'a'..'f', in 'A'..'F' -> append(text[i])
-                    '"', ',', ' ', '\t', '\n', '\r' -> Unit
-                    else -> return null
-                }
-            }
-        }
-        return hex.takeIf { it.length >= 66 }
-    }
-
-    private fun decodeHexPayload(hex: String): String? {
-        if (hex.length < 66 || hex.length % 2 != 0) return null
-        val bytes = try {
-            hex.decodeHex()
-        } catch (_: Exception) {
-            return null
-        }
-        val out = ByteArray(bytes.size - 32)
-        for (i in out.indices) {
-            out[i] = (bytes[i + 32].toInt() xor bytes[i % 32].toInt()).toByte()
-        }
-        return out.decodeToString().takeIf { it.isNotBlank() }
-    }
-
-    private fun xorB64Decode(payload: String, key: String, scheme: XorScheme): String? {
-        if (payload.isEmpty() || key.isEmpty()) return null
-        return try {
-            val data = Base64.Mime.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(payload)
-            val keyBytes = key.encodeToByteArray()
-            val out = ByteArray(data.size) { i ->
-                val keyByte = keyBytes[(i * scheme.a + scheme.b) % keyBytes.size].toInt() and 0xFF
-                val mask = (i * scheme.c + scheme.d) and 0xFF
-                ((data[i].toInt() and 0xFF) xor keyByte xor mask).toByte()
-            }
-            out.decodeToString()
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             null
         }
@@ -547,17 +472,18 @@ abstract class LxHentai : KeiSource() {
             }
         }
 
-        fun TokenResponse.resolveActionToken(): String? {
+        suspend fun TokenResponse.resolveActionToken(): String? {
             actionToken?.takeIf { it.isNotEmpty() }?.let { return it }
             val encrypted = e ?: return null
-            return xorB64Decode(encrypted, viewer.key, viewer.scheme)
+            return decodeBase64WithWebView(encrypted, viewer.key, viewer.scheme)
+                ?.takeIf { it.trim().startsWith('{') }
                 ?.parseAs<EncryptedToken>()
                 ?.at
         }
 
         val getResponse = client.get(tokenUrl, tokenHeaders, Fetch.XHR.from(chapterUrl), ensureSuccess = false)
         if (getResponse.isSuccessful) {
-            getResponse.parseAs<TokenResponse>().resolveActionToken()?.let { return it }
+            getResponse.parseNonNullJson<TokenResponse>()?.resolveActionToken()?.let { return it }
         } else {
             getResponse.close()
         }
@@ -573,7 +499,7 @@ abstract class LxHentai : KeiSource() {
             val payload = TurnstilePayload(turnstileResponse = turnstileToken).toJsonRequestBody()
             val postResponse = client.post(tokenUrl, tokenHeaders, Fetch.XHR.from(chapterUrl), payload, ensureSuccess = false)
             if (postResponse.isSuccessful) {
-                postResponse.parseAs<TokenResponse>().resolveActionToken()?.let { return it }
+                postResponse.parseNonNullJson<TokenResponse>()?.resolveActionToken()?.let { return it }
             } else {
                 postResponse.close()
             }
@@ -614,6 +540,7 @@ abstract class LxHentai : KeiSource() {
                                 JsonPrimitive(actionToken),
                                 cursor?.let { JsonPrimitive(it) } ?: JsonNull,
                                 JsonPrimitive("v2"),
+                                JsonPrimitive("m1"),
                             ),
                         ),
                     ),
@@ -627,26 +554,32 @@ abstract class LxHentai : KeiSource() {
                 message.toJsonRequestBody(),
             )
 
-            val parsed = response.parseAs<LivewireResponse>()
+            val parsed = response.parseNonNullJson<LivewireResponse>() ?: return imageUrls
             val dispatch = parsed.effects
                 ?.dispatches
                 ?.firstOrNull { it.event == "lx:srcs" }
                 ?: return imageUrls
             parsed.serverMemo?.let { serverMemo = mergeJsonObjects(serverMemo, it) }
 
-            val manifest = dispatch.data
-                ?.data
-                ?.let { xorB64Decode(it, viewer.key, viewer.scheme) }
-                ?.parseAs<ImageManifest>()
-                ?: return imageUrls
+            val rawPayload = dispatch.data?.data
+            val decodedPayload = rawPayload?.let { decodeBase64WithWebView(it, viewer.key, viewer.scheme) }
+            if (decodedPayload == null) {
+                throw Exception("WebView giải mã trả về null")
+            }
+            if (!decodedPayload.trim().startsWith('{')) {
+                throw Exception("Manifest giải mã không phải JSON")
+            }
+            val manifest = decodedPayload.parseAs<ImageManifest>()
 
             val flags = manifest.f ?: dispatch.data.flags.orEmpty()
-            val limit = manifest.k?.takeIf { it in 0..manifest.u.size } ?: manifest.u.size
-            val chunk = manifest.u.take(limit)
-            if ((manifest.m ?: 0) == 0) imageUrls.clear()
-
-            chunk.forEachIndexed { index, url ->
-                if ((flags.getOrNull(index) ?: 0) and 1 == 0) imageUrls += url
+            val filtered = manifest.u.filterIndexed { index, _ ->
+                ((flags.getOrNull(index) ?: 0) and 11) == 0
+            }
+            val limit = manifest.k?.takeIf { it in 0..filtered.size } ?: filtered.size
+            if (manifest.u.isNotEmpty()) {
+                val chunk = filtered.take(limit)
+                if ((manifest.m ?: 0) == 0) imageUrls.clear()
+                imageUrls += chunk
             }
 
             cursor = manifest.n?.takeIf { it.isNotEmpty() } ?: return imageUrls
@@ -705,29 +638,28 @@ abstract class LxHentai : KeiSource() {
     }
 
     private var cachedActionTokenSiteKey: String? = null
+    private val viewerHookScript: String by lazy { asset("lxhentai_hook.js") }
+    private val manifestDecryptScript: String by lazy { asset("lxhentai_manifest_decrypt.js") }
+    private val gateUnlockScript: String by lazy { asset("lxhentai_gate_unlock.js") }
+
+    private inline fun <reified T> Response.parseNonNullJson(): T? = body.string().takeIf { it.trim().startsWith('{') }?.parseAs<T>()
+
+    private fun asset(name: String): String = javaClass.getResource("/assets/$name")?.readText() ?: error("Missing asset: $name")
 
     private val csrfTokenRegex = Regex("""var\s+csrf_token\s*=\s*'([^']+)'""")
     private val wireInitialDataRegex = Regex("""wire:initial-data="((?:[^"\\]|\\.)*)"""")
     private val recaptchaRegex = Regex("""var\s+recaptcha\s*=\s*'([^']+)'""")
-    private val mfKidRegex = Regex("""var\s+__lxMfkid\s*=\s*["']([^"']+)["']""")
-    private val arrayStartRegex = Regex("""var\s+_\w+\s*=\s*\[""")
-    private val jsStringVarRegex = Regex("""var\s+([A-Za-z_$][\w$]*)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)')""")
-    private val viewerAssignRegex = Regex(
-        """(?<![\w$.])(__lx[A-Za-z0-9_]*)\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*['"]([A-Za-z_$][\w$]*)['"]\s*\])\s*=\s*([^;]+);""",
-    )
-    private val doubleQuoteRegex = Regex("""^"((?:[^"\\]|\\.)*)"$""")
-    private val singleQuoteRegex = Regex("""^'([^']*)'$""")
-    private val reverseTermRegex = Regex("""^([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\.split\(''\)\.reverse\(\)\.join\(''\)$""")
-    private val identifierRegex = Regex("""^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$""")
-    private val parseIntRegex = Regex("""^parseInt\((.+),\s*\d+\)$""")
-    private val arrayJoinRegex = Regex("""^\[(.*)\]\.join\(''\)$""")
-    private val jsEscapeRegex = Regex("""\\(.)""")
     private val backgroundUrlRegex = Regex("""background-image:\s*url\(['"]?([^'")]+)""", RegexOption.IGNORE_CASE)
     private val genreSlugRegex = Regex("""toggleGenre\('([^']+)'\)""")
     private val upVoteRegex = Regex(""""total_up_vote":(\d+)""")
     private val lastUpdatedFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT)
     private val siteZone = ZoneId.of("Asia/Ho_Chi_Minh")
 }
+
+private class NativeChapterPage(
+    val html: String,
+    val viewer: WebViewerDto,
+)
 
 private class ViewerConfig(
     val key: String,
@@ -737,9 +669,10 @@ private class ViewerConfig(
     val scheme: XorScheme,
 )
 
-private class XorScheme(
+private data class XorScheme(
     val a: Int,
     val b: Int,
     val c: Int,
     val d: Int,
+    val f: Int,
 )

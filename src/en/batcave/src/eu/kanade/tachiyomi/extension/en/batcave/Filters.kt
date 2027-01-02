@@ -1,104 +1,74 @@
 package eu.kanade.tachiyomi.extension.en.batcave
 
 import eu.kanade.tachiyomi.source.model.Filter
-import java.util.Calendar
+import eu.kanade.tachiyomi.source.model.FilterList
 
-interface UrlPartFilter {
-    fun addFilterToUrl(url: StringBuilder)
+interface PathFilter {
+    val segments: List<String>
 }
 
-class CheckBoxItem(name: String, val value: Int) : Filter.CheckBox(name)
+class TriStateItem(val item: FilterItem) : Filter.TriState(item.name)
 
-open class CheckBoxFilter(
-    name: String,
-    private val queryParameter: String,
-    values: List<Pair<String, Int>>,
-) : Filter.Group<CheckBoxItem>(
-    name,
-    values.map { CheckBoxItem(it.first, it.second) },
-),
-    UrlPartFilter {
+open class TriStateGroup(name: String, private val key: String, items: List<FilterItem>) :
+    Filter.Group<TriStateItem>(name, items.map(::TriStateItem)),
+    PathFilter {
 
-    override fun addFilterToUrl(url: StringBuilder) {
-        val checked = state.filter { it.state }
-        if (checked.isEmpty()) return
-
-        val checkedStr = checked.joinToString(",") { it.value.toString() }
-        url.append(queryParameter).append("=").append(checkedStr).append("/")
-    }
+    override val segments get() = state.toSegments(key)
 }
 
-class PublisherFilter(values: List<Pair<String, Int>>) :
-    Filter.Group<CheckBoxFilter>(
+private fun List<TriStateItem>.toSegments(key: String) = listOfNotNull(
+    filter { it.isIncluded() }.ifEmpty { null }?.joinToString(",", "$key=") { it.item.id.toString() },
+    filter { it.isExcluded() }.ifEmpty { null }?.joinToString(",", "exc_$key=") { it.item.id.toString() },
+)
+
+class LetterGroup(letter: String, publishers: List<FilterItem>) : Filter.Group<TriStateItem>(letter, publishers.map(::TriStateItem))
+
+class PublisherFilter(publishers: List<FilterItem>) :
+    Filter.Group<LetterGroup>(
         "Publisher",
-        values.groupBy { (name, _) ->
-            val c = name.firstOrNull()?.uppercase()
-
-            when {
-                c == null || c !in "A".."Z" -> "0-9"
-                else -> c
-            }
-        }.map { (letter, chunk) ->
-            CheckBoxFilter(letter, "", chunk)
-        },
+        publishers
+            .groupBy { it.name.first().uppercaseChar().takeIf { letter -> letter in 'A'..'Z' }?.toString() ?: "0-9" }
+            .map { (letter, items) -> LetterGroup(letter, items) },
     ),
-    UrlPartFilter {
+    PathFilter {
 
-    override fun addFilterToUrl(url: StringBuilder) {
-        val selected = state.flatMap { child ->
-            child.state.filter { it.state }.map { it.value }
-        }
-        if (selected.isEmpty()) return
-        url.append("p=").append(selected.joinToString(",")).append("/")
-    }
+    override val segments get() = state.flatMap { it.state }.toSegments("p")
 }
 
-class GenreFilter(values: List<Pair<String, Int>>) : CheckBoxFilter("Genre", "g", values)
+class GenreFilter(genres: List<FilterItem>) : TriStateGroup("Genre", "g", genres)
 
-class AgeRatingFilter(values: List<Pair<String, Int>>) : CheckBoxFilter("Age rating", "adult", values)
+class AgeRatingFilter(ageRatings: List<FilterItem>) : TriStateGroup("Age rating", "adult", ageRatings)
 
-class TextBox(name: String) : Filter.Text(name)
+open class TextFilter(name: String, private val key: String) :
+    Filter.Text(name),
+    PathFilter {
+
+    // The site refuses apostrophes; _ matches any character
+    override val segments get() = listOfNotNull(state.trim().ifEmpty { null }?.let { "$key=${it.replace('\'', '_')}" })
+}
+
+class WriterFilter : TextFilter("Writer", "w")
+
+class ArtistFilter : TextFilter("Artist", "a")
 
 class YearFilter :
-    Filter.Group<TextBox>(
-        "Year of Issue",
-        listOf(
-            TextBox("from"),
-            TextBox("to"),
-        ),
-    ),
-    UrlPartFilter {
+    Filter.Group<TextFilter>("Year of issue", listOf(TextFilter("From", "y[from]"), TextFilter("To", "y[to]"))),
+    PathFilter {
 
-    override fun addFilterToUrl(url: StringBuilder) {
-        val currentYear = Calendar.getInstance().get(Calendar.YEAR)
-
-        val fromStr = state[0].state
-        if (fromStr.isNotBlank()) {
-            val from = fromStr.toIntOrNull() ?: throw Exception("year must be number")
-            require(from in 1929..currentYear) { "invalid start year (must be between 1929 and $currentYear)" }
-            url.append("y[from]=").append(from).append("/")
-        }
-
-        val toStr = state[1].state
-        if (toStr.isNotBlank()) {
-            val to = toStr.toIntOrNull() ?: throw Exception("year must be number")
-            require(to in 1929..currentYear) { "invalid end year (must be between 1929 and $currentYear)" }
-            url.append("y[to]=").append(to).append("/")
-        }
-    }
+    override val segments get() = state.flatMap { it.segments }
 }
 
-class SortFilter :
-    Filter.Sort(
-        "Sort",
-        sorts.map { it.first }.toTypedArray(),
-        Selection(2, false),
-    ) {
-    fun getSort() = sorts[state?.index ?: 0].second
-    fun getDirection() = if (state?.ascending != false) "asc" else "desc"
+class SortFilter : Filter.Sort("Sort", SORTS.map { it.first }.toTypedArray(), Selection(RATING, false)) {
+    val selected get() = SORTS[state!!.index].second
+    val direction get() = if (state!!.ascending) "asc" else "desc"
 }
 
-private val sorts = listOf(
+fun FilterList.toPathSegments() = filterIsInstance<PathFilter>().flatMap { it.segments }
+
+// The default, also the order of Popular
+private const val RATING = 2
+
+private val SORTS = listOf(
     "Date" to "date",
     "Date of change" to "editdate",
     "Rating" to "rating",

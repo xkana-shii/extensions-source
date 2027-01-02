@@ -14,12 +14,16 @@ import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.WebViewTimeoutException
+import keiyoushi.utils.aesDecrypt
+import keiyoushi.utils.aesGcm
 import keiyoushi.utils.asJsoup
 import keiyoushi.utils.comicTypeLanguage
-import keiyoushi.utils.cryptoJsDecrypt
 import keiyoushi.utils.extractNextJs
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.runWebViewBlocking
+import keiyoushi.utils.sha256
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonElement
 import okhttp3.Call
 import okhttp3.Headers
@@ -29,8 +33,11 @@ import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import org.jsoup.nodes.Document
 import java.net.URLDecoder
 import java.util.concurrent.ConcurrentHashMap
+import javax.crypto.BadPaddingException
+import kotlin.io.encoding.Base64
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
@@ -123,12 +130,59 @@ abstract class Softkomik : KeiSource() {
         return getMangaDetails(slug).apply { initialized = true }
     }
 
-    // softkomik.app CryptoJS-encrypts the detail and chapter page data in `pageProps._stk`, v2.softkomik.online sends it as is.
+    // softkomik.app AES-GCM-encrypts the detail and chapter page data in `pageProps._stk`, v2.softkomik.online sends it as is.
     private suspend inline fun <reified T> getPageProps(url: String): T {
         val document = client.get(url, Fetch.XHR).asJsoup()
         val stk = document.extractNextJs<EncryptedPropsDto>()?.stk
             ?: return document.extractNextJs<T>() ?: throw Exception("Could not find page data")
-        return stk.cryptoJsDecrypt(pagePropsKey).parseAs()
+        return decryptPageProps(stk, document).parseAs()
+    }
+
+    // The site changes the key with each build and inlines it in the page's chunks, so read it from there.
+    private suspend fun decryptPageProps(stk: String, document: Document): String {
+        val payload = Base64.Mime.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(stk)
+        if (payload.size < 28) {
+            throw Exception("Could not decrypt page data")
+        }
+        val iv = payload.copyOfRange(0, 12)
+        val ciphertext = payload.copyOfRange(12, payload.size)
+
+        pagePropsKey?.let { key -> tryDecryptPageProps(iv, ciphertext, key)?.let { return it } }
+
+        return pagePropsKeyLock.withLock {
+            // Another request may have read the new key while this one waited.
+            pagePropsKey?.let { key -> tryDecryptPageProps(iv, ciphertext, key)?.let { return it } }
+
+            // Chunk names carry a content hash, so a chunk without the key never needs reading again.
+            val chunkUrls = document.select("script[src*=/_next/static/chunks/]")
+                .map { it.absUrl("src") }
+                .filter { it.isNotEmpty() && it !in chunksWithoutKey }
+                // The route's own chunk holds the key; `_app` is large and only decrypts a cookie with a variable.
+                .sortedByDescending { "/chunks/pages/" in it && "/pages/_app-" !in it }
+
+            for (chunkUrl in chunkUrls) {
+                val script = client.get(chunkUrl, Fetch.SCRIPT.from(document.location())).body.string()
+                if ("AES-GCM" in script) {
+                    for (match in gcmKeyRegex.findAll(script)) {
+                        val key = match.groupValues[1].sha256()
+                        tryDecryptPageProps(iv, ciphertext, key)?.let {
+                            pagePropsKey = key
+                            return it
+                        }
+                    }
+                } else {
+                    chunksWithoutKey += chunkUrl
+                }
+            }
+
+            throw Exception("Could not find the key for the page data")
+        }
+    }
+
+    private fun tryDecryptPageProps(iv: ByteArray, ciphertext: ByteArray, key: ByteArray): String? = try {
+        ciphertext.aesDecrypt(aesGcm(key, iv)).decodeToString()
+    } catch (_: BadPaddingException) {
+        null
     }
 
     private suspend fun getMangaDetails(slug: String): SManga {
@@ -553,8 +607,11 @@ abstract class Softkomik : KeiSource() {
     // The site's own pages; any other first path segment is a series slug.
     private val sitePages = setOf("akun", "img", "komik", "u")
 
-    // NEXT_PUBLIC_ENCRYPTION_KEY from the site's JS bundle.
-    private val pagePropsKey = "nYTInq9MwR4pWa8yeXtu/2iO3t9nGP65WHpWEvqpEdU="
+    @Volatile
+    private var pagePropsKey: ByteArray? = null
+    private val pagePropsKeyLock = Mutex()
+    private val chunksWithoutKey: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val gcmKeyRegex = Regex("""await\s+[\w$]+\(\s*"([^"]+)"\s*\)""")
 
     // Inlined in the site's chapter chunk as `String("...").trim()` and appended to every image URL.
     private val imageIdParam = "T4Kmwztku"

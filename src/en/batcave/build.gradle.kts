@@ -6,7 +6,7 @@ plugins {
 
 keiyoushi {
     name = "BatCave"
-    versionCode = 16
+    versionCode = 22
     contentWarning = ContentWarning.MIXED
 
     source {
@@ -16,5 +16,6 @@ keiyoushi {
 
     deeplink {
         path("/..*-..*\\.html")
+        path("/reader/..*/..*")
     }
 }

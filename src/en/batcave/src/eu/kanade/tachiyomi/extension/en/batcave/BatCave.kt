@@ -1,11 +1,9 @@
 package eu.kanade.tachiyomi.extension.en.batcave
 
+import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
 import keiyoushi.annotation.Source
-import keiyoushi.network.Fetch
-import keiyoushi.network.get
-import keiyoushi.network.post
 import keiyoushi.network.setMobileUserAgent
 import keiyoushi.source.KeiSource
 import keiyoushi.source.model.MangasPage
@@ -13,73 +11,55 @@ import keiyoushi.source.model.Page
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.source.model.SMangaUpdate
-import keiyoushi.source.model.getUrlWithoutDomain
 import keiyoushi.utils.MarkdownDescription
+import keiyoushi.utils.WebViewTimeoutException
 import keiyoushi.utils.asJsoup
-import keiyoushi.utils.firstInstanceOrNull
+import keiyoushi.utils.firstInstance
 import keiyoushi.utils.ownTextOrNull
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.parseCount
+import keiyoushi.utils.runWebView
 import keiyoushi.utils.textOrNull
 import keiyoushi.utils.toJsonElement
-import keiyoushi.utils.toJsonRequestBody
-import keiyoushi.utils.tryParseDate
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
-import okhttp3.FormBody
 import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
-import okhttp3.Response
 import org.jsoup.nodes.Document
-import java.time.format.DateTimeFormatter
-import java.util.Calendar
-import java.util.Locale
+import java.io.IOException
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 @Source
 abstract class BatCave : KeiSource() {
 
+    // The reader answers desktop browsers with a 401
     override fun Headers.Builder.configureHeaders() = setMobileUserAgent()
 
-    // Use client to sync cookies with WebView and intercept the DLE Guard redirect.
     override fun OkHttpClient.Builder.configureClient() = apply {
-        addInterceptor(DleGuardResolver.interceptor(baseUrl))
+        addInterceptor(ImageInterceptor(baseUrl))
     }
 
-    override suspend fun getPopularMangaList(page: Int): MangasPage {
-        val url = baseUrl.toHttpUrl().newBuilder().apply {
-            addPathSegment("comix")
-            if (page > 1) {
-                addPathSegments("page/$page")
-            }
-            addPathSegment("")
-        }.build()
-
-        val body = FormBody.Builder()
-            .add("dlenewssortby", "rating")
-            .add("dledirection", "desc")
-            .add("set_new_sort", "dle_sort_cat_1")
-            .add("set_direction_sort", "dle_direction_cat_1")
-            .build()
-
-        return parseSearchMangas(client.post(url, Fetch.DOCUMENT, body))
-    }
+    override suspend fun getPopularMangaList(page: Int): MangasPage = catalog(page, FilterList(SortFilter()))
 
     override suspend fun getLatestMangaList(page: Int): MangasPage {
         val url = baseUrl.toHttpUrl().newBuilder().apply {
-            if (page > 1) {
-                addPathSegments("page/$page")
-                addPathSegment("")
-            }
+            if (page > 1) addPathSegments("page/$page/")
         }.build()
 
-        val document = client.get(url, Fetch.DOCUMENT).asJsoup()
+        val document = openPage(url.toString())
 
         val entries = document.select("#content-load > .latest.grid-item").mapNotNull { element ->
             val link = element.selectFirst(".latest__title > a")!!
             SManga(
-                url = getUrlWithoutDomain(link.absUrl("href")),
+                url = link.absUrl("href").toHttpUrl().encodedPath,
                 title = link.ownTextOrNull() ?: return@mapNotNull null,
                 // The size the other lists use
                 thumbnailUrl = element.selectFirst("img")?.absUrl("src")?.replace("/120x180/", "/300x450/"),
@@ -92,58 +72,32 @@ abstract class BatCave : KeiSource() {
     }
 
     override suspend fun getSearchMangaList(page: Int, query: String, filters: FilterList): MangasPage {
-        if (query.isNotBlank()) {
-            val url = baseUrl.toHttpUrl().newBuilder().apply {
-                addPathSegment("search")
-                addPathSegment(query)
-                if (page > 1) {
-                    addPathSegment("page")
-                    addPathSegment(page.toString())
-                }
-                addPathSegment("")
-            }.build()
-            return parseSearchMangas(client.get(url, Fetch.DOCUMENT))
-        }
+        if (query.isEmpty()) return catalog(page, filters)
+        val url = baseUrl.toHttpUrl().newBuilder().apply {
+            addPathSegment("search")
+            addPathSegment(query)
+            if (page > 1) addPathSegments("page/$page/")
+        }.build()
+        return parseSearchMangas(openPage(url.toString()))
+    }
 
-        val filterPath = buildString {
-            filters.filterIsInstance<UrlPartFilter>().forEach { it.addFilterToUrl(this) }
-        }
-
+    private suspend fun catalog(page: Int, filters: FilterList): MangasPage {
         val url = baseUrl.toHttpUrl().newBuilder().apply {
             addPathSegment("ComicList")
-
-            if (filterPath.isNotEmpty()) {
-                addPathSegments(filterPath)
-            } else {
-                // Send something to force ComicList
-                addPathSegment("y[from]=1926")
-                addPathSegment("y[to]=${Calendar.getInstance().get(Calendar.YEAR)}")
-            }
-            if (page > 1) {
-                addPathSegments("page/$page")
-            }
+            // Without filters the site redirects to a list with half the comics a page
+            filters.toPathSegments().ifEmpty { listOf("exc_g=0") }.forEach(::addPathSegment)
+            if (page > 1) addPathSegments("page/$page")
             addPathSegment("")
         }.build()
 
-        val sort = filters.firstInstanceOrNull<SortFilter>() ?: SortFilter()
-
-        val body = FormBody.Builder()
-            .add("dlenewssortby", sort.getSort())
-            .add("dledirection", sort.getDirection())
-            .add("set_new_sort", "dle_sort_xfilter")
-            .add("set_direction_sort", "dle_direction_xfilter")
-            .build()
-
-        return parseSearchMangas(client.post(url, Fetch.DOCUMENT, body))
+        return parseSearchMangas(openPage(url.toString(), filters.firstInstance<SortFilter>()))
     }
 
-    private fun parseSearchMangas(response: Response): MangasPage {
-        val document = response.asJsoup()
-
-        val entries = document.select("#dle-content > .readed").map { element ->
+    private fun parseSearchMangas(document: Document): MangasPage {
+        val entries = document.selectFirst("#dle-content")!!.select("> .readed").map { element ->
             val link = element.selectFirst(".readed__title > a")!!
             SManga(
-                url = getUrlWithoutDomain(link.absUrl("href")),
+                url = link.absUrl("href").toHttpUrl().encodedPath,
                 title = link.ownText(),
                 thumbnailUrl = element.selectFirst("img")?.absUrl("data-src"),
             )
@@ -155,8 +109,10 @@ abstract class BatCave : KeiSource() {
     }
 
     override suspend fun getMangaByUrl(url: HttpUrl): SManga? {
-        if (url.host != baseUrl.toHttpUrl().host || !MANGA_PATH.matches(url.encodedPath)) return null
-        return parseMangaDetails(client.get(url, Fetch.DOCUMENT).asJsoup()).apply { initialized = true }
+        if (url.host != baseUrl.toHttpUrl().host) return null
+        val comicId = COMIC_PATH.matchEntire(url.encodedPath)?.groupValues?.get(1) ?: return null
+        // The site redirects any slug to the comic's own
+        return parseMangaDetails(openPage("$baseUrl/$comicId-comic.html")).apply { initialized = true }
     }
 
     override suspend fun getMangaUpdate(
@@ -165,12 +121,12 @@ abstract class BatCave : KeiSource() {
         fetchDetails: Boolean,
         fetchChapters: Boolean,
     ): SMangaUpdate {
-        val document = client.get(getMangaUrl(manga), Fetch.DOCUMENT).asJsoup()
+        val document = openPage(getMangaUrl(manga))
         return SMangaUpdate(parseMangaDetails(document), parseChapterList(document))
     }
 
     private fun parseMangaDetails(document: Document) = SManga(
-        url = getUrlWithoutDomain(document.location()),
+        url = document.location().toHttpUrl().encodedPath,
         title = document.selectFirst("header.page__header h1")!!.text(),
         thumbnailUrl = document.selectFirst("div.page__poster img")?.absUrl("src"),
         author = document.getPageListItem("Writer"),
@@ -186,21 +142,25 @@ abstract class BatCave : KeiSource() {
             else -> null
         },
         rating = document.parseRating(),
+        // "706 people added to their list"
+        stats = SManga.Stats(followers = document.selectFirst(".page__activity-title")?.text()?.parseCount()),
         description = MarkdownDescription.Builder().description(document.selectFirst("div.page__text")).build(),
-        genres = document.select("div.page__tags a[href*=/ComicList/g=]").eachText() + "Comic",
+        genres = document.selectFirst("script[type=application/ld+json]:containsData(ComicSeries)")?.data()
+            ?.parseAs<StructuredData>()?.genres.orEmpty() + "Comic",
         extraInfo = listOf(
             SManga.ExtraInfo("Publisher", document.getPageListItem("Publisher")),
             SManga.ExtraInfo("Year", document.getPageListItem("Year")),
+            SManga.ExtraInfo("Characters", document.select(".char-block .char-chip").eachAttr("title")),
         ),
         memo = buildJsonObject {
             val similar = document.select(".page__similar-panel.is-active .scroller-2 a.poster").mapNotNull {
                 RelatedComic(
-                    name = it.selectFirst(".poster__title")?.textOrNull() ?: return@mapNotNull null,
-                    url = it.absUrl("href"),
+                    url = it.absUrl("href").toHttpUrl().encodedPath,
+                    title = it.selectFirst(".poster__title")?.textOrNull() ?: return@mapNotNull null,
                     thumbnail = it.selectFirst("img")?.absUrl("src"),
                 )
             }
-            put("similarComics", similar.toJsonElement())
+            put(RELATED_COMICS, similar.toJsonElement())
         },
     )
 
@@ -213,87 +173,128 @@ abstract class BatCave : KeiSource() {
     private fun Document.getPageListItem(label: String): String? = selectFirst(".page__list > li:has(> div:contains($label))")
         ?.text()?.substringAfter(":")?.trim()?.ifEmpty { null }
 
-    private fun parseChapterList(document: Document): List<SChapter> {
-        val data = document.parseData<Chapters>()
-
-        return data.chapters.map { chapter ->
-            SChapter(
-                url = "/reader/${data.comicId}/${chapter.id}${data.xhash}",
-                name = chapter.title,
-                number = chapter.number,
-                dateUpload = dateFormat.tryParseDate(chapter.date),
-            )
-        }
-    }
-
-    private inline fun <reified T> Document.parseData(): T = selectFirst("script:containsData(window.__DATA__ = )")!!.data()
+    private fun parseChapterList(document: Document): List<SChapter> = document.selectFirst("script:containsData(window.__DATA__ = )")!!.data()
         .substringAfter("window.__DATA__ = ")
         .substringBefore("window.__DATA__")
         .substringBeforeLast(";")
-        .parseAs()
-
-    private val dateFormat = DateTimeFormatter.ofPattern("d.M.yyyy", Locale.ROOT)
+        .parseAs<ChapterList>().toSChapters()
 
     override val supportsRelatedMangas get() = true
 
-    override suspend fun getRelatedMangaList(manga: SManga): List<SManga> {
-        val related = manga.memo["similarComics"]
-
-        return related?.parseAs<List<RelatedComic>>()?.map {
-            SManga(url = getUrlWithoutDomain(it.url), title = it.name, thumbnailUrl = it.thumbnail)
-        }.orEmpty()
-    }
+    override suspend fun getRelatedMangaList(manga: SManga): List<SManga> = manga.memo[RELATED_COMICS]
+        ?.parseAs<List<RelatedComic>>()?.map { it.toSManga() }.orEmpty()
 
     override suspend fun getPageList(chapter: SChapter): List<Page> {
-        val document = client.get(getChapterUrl(chapter), Fetch.DOCUMENT).asJsoup()
-        val body = document.parseData<ReaderData>().solve().toJsonRequestBody()
-        val data = client.post(
-            "$baseUrl/engine/ajax/controller.php?mod=api&action=reader/getChapterData",
-            Fetch.XHR.from(document.location()),
-            body,
-        ).parseAs<PagesResponse>().data
+        awaitReaderSlot()
+        val reader = readPage(getChapterUrl(chapter), READER_PAGES_SCRIPT).parseAs<ReaderPages>()
+        if (reader.placeholders) throw Exception(LIMIT_MESSAGE)
 
-        return data.images.take(data.pages).mapIndexed { idx, img ->
-            val imageUrl = if (img.startsWith("http")) img.trim() else baseUrl + img.trim()
-            Page(idx, imageUrl = imageUrl)
-        }
+        return reader.images.mapIndexed { index, image -> Page(index, imageUrl = image) }
     }
+
+    private val readerMutex = Mutex()
+    private val readerOpens = ArrayDeque<TimeMark>()
+
+    // The site sends placeholders after 60 chapters in 10 minutes; rateLimit doesn't see WebView requests
+    private suspend fun awaitReaderSlot() = readerMutex.withLock {
+        if (readerOpens.size == 5) {
+            delay(1.minutes - readerOpens.first().elapsedNow())
+            readerOpens.removeFirst()
+        }
+        readerOpens.addLast(TimeSource.Monotonic.markNow())
+    }
+
+    private suspend fun openPage(url: String, sort: SortFilter? = null): Document {
+        val page = readPage(url, pageScript(sort)).parseAs<RenderedPage>()
+        if (page.status >= 400) throw HttpException(page.status)
+        return page.html.asJsoup(page.url)
+    }
+
+    // The first result of the script that isn't null, as JSON
+    private suspend fun readPage(url: String, script: String): String = try {
+        runWebView {
+            userAgent = headers["User-Agent"]!!
+            blockImages = true
+            onReceivedError { request, error ->
+                if (request.isForMainFrame) reject(IOException("Page didn't load: ${error.description}"))
+            }
+            poll(200.milliseconds) { evaluateJs(script) { if (it != "null") resolve(it) } }
+            loadUrl(url)
+        }
+    } catch (e: WebViewTimeoutException) {
+        throw Exception("Page didn't load, retry or open it in WebView", e)
+    }
+
+    // Null on the site's guard page, which passes by itself
+    private fun pageScript(sort: SortFilter?) = """
+        (() => {
+            if (document.readyState === 'loading' || location.origin !== '$baseUrl' || location.pathname.startsWith('/_c')) return null;
+            const status = performance.getEntriesByType('navigation')[0]?.responseStatus ?? 200;
+            ${if (sort == null) "" else sortScript(sort)}
+            return { url: location.href, status, html: document.documentElement.outerHTML };
+        })();
+    """.trimIndent()
+
+    // The site keeps the sort in its session and marks the active one with the direction a click switches it to.
+    // Another sort is sent once, and the page that answers is taken as it is
+    private fun sortScript(sort: SortFilter) = """
+        if (status < 400) {
+            const form = document.querySelector('#news_set_sort');
+            const sentFrom = sessionStorage.getItem('sortSentFrom');
+            if (sentFrom === String(performance.timeOrigin)) return null;
+            if (!sentFrom && !form.querySelector('.sort_by_${sort.selected}.${if (sort.direction == "asc") "desc" else "asc"}')) {
+                sessionStorage.setItem('sortSentFrom', performance.timeOrigin);
+                form.dlenewssortby.value = '${sort.selected}';
+                form.dledirection.value = '${sort.direction}';
+                form.submit();
+                return null;
+            }
+        }
+    """.trimIndent()
 
     override val supportsFilterFetching = true
 
-    override suspend fun fetchFilterData(): JsonElement = client.get("$baseUrl/comix/", Fetch.DOCUMENT).asJsoup()
+    override suspend fun fetchFilterData(): JsonElement = openPage("$baseUrl/comix/")
         .selectFirst("script:containsData(window.__XFILTER__)")!!.data()
         .substringAfter("window.__XFILTER__ = ")
         .substringBeforeLast(";")
-        .parseAs<XFilters>().filterItems.toJsonElement()
+        .parseAs<FilterResponse>().filters.toJsonElement()
 
     override fun getFilterList(data: JsonElement?): FilterList {
-        val filterData = data?.parseAs<XFilterItems>()
-
-        val filters = mutableListOf(
-            Filter.Header("Filters don't work with text search"),
-            Filter.Separator(),
-            SortFilter(),
-            YearFilter(),
+        val fetched = data?.parseAs<FilterData>()
+        return FilterList(
+            listOfNotNull(
+                Filter.Header("Filters don't work with text search"),
+                Filter.Separator(),
+                SortFilter(),
+                YearFilter(),
+                WriterFilter(),
+                ArtistFilter(),
+                fetched?.let { PublisherFilter(it.publishers.values) },
+                fetched?.let { GenreFilter(it.genres.values) },
+                fetched?.let { AgeRatingFilter(it.ageRatings.values) },
+            ),
         )
-
-        val publishers = filterData?.publisher?.values?.map { it.value to it.id }.orEmpty()
-        val genres = filterData?.genre?.values?.map { it.value to it.id }.orEmpty()
-        val ageRatings = filterData?.ageRating?.values?.map { it.value to it.id }.orEmpty()
-
-        if (publishers.isNotEmpty()) {
-            filters.add(PublisherFilter(publishers))
-        }
-        if (genres.isNotEmpty()) {
-            filters.add(GenreFilter(genres))
-        }
-        if (ageRatings.isNotEmpty()) {
-            filters.add(AgeRatingFilter(ageRatings))
-        }
-        return FilterList(filters)
     }
 
     companion object {
-        private val MANGA_PATH = Regex("""/\d+-.+\.html""")
+        private val COMIC_PATH = Regex("""/(?:reader/)?(\d+)(?:/\d+|-.+\.html)""")
+        private const val RELATED_COMICS = "relatedComics"
+
+        // Null until the reader has stored its page list. Past the limit that list is the html's own, placeholders after page 1
+        private val READER_PAGES_SCRIPT = """
+            (() => {
+                if (!window.__DATA__) return null;
+                const { images, pages } = window.__DATA__;
+                const loaded = pages <= 1 || Object.keys(sessionStorage).some((key) => key.startsWith('bc_ch_'));
+                if (!loaded) return null;
+                const urls = images.slice(0, pages).map((image) => new URL(image, location.href));
+                const secondPage = urls[1]?.pathname.split('/').pop();
+                return {
+                    images: urls.map((url) => url.href),
+                    placeholders: urls.length > 1 && [...document.scripts].some((script) => script.text.includes(secondPage)),
+                };
+            })();
+        """.trimIndent()
     }
 }
